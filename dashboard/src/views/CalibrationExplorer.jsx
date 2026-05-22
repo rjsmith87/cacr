@@ -97,7 +97,16 @@ export default function CalibrationExplorer() {
           Models that say "9/10 confident" should be right 90% of the time. This chart shows which models are honest
           about uncertainty — and which are overconfident — on this workload. Each point is one pilot-study trial
           (n=30 per model per task type). Points on the dashed line are perfectly calibrated;
-          points above are pessimistic, points below are overconfident.
+          points above are pessimistic, points below are overconfident. The bottom-right is where
+          you catch the liars — high confidence on a low-scoring answer is a confidently wrong
+          call, the silent failure routing can't catch. The
+          <span className="font-medium text-slate-700"> Cost of Being Wrong</span> tab counts
+          those per model.
+        </p>
+        <p className="text-slate-500 text-sm mt-3 max-w-3xl leading-relaxed">
+          The confidence axis is each model's own self-reported 1–10 score — an uncalibrated
+          signal, and an unreliable one. Logprob-based confidence extraction is the next
+          milestone; until then, treat these self-reported positions as directional.
         </p>
       </div>
 

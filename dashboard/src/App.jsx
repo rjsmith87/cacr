@@ -9,7 +9,7 @@ const navItems = [
   { to: '/', label: 'Try the Router', accent: true },
   { to: '/capability', label: 'Which Model Wins What' },
   { to: '/calibration', label: 'Confidence Accuracy' },
-  { to: '/router', label: 'Cost of Bad Routing' },
+  { to: '/router', label: 'Cost of Being Wrong' },
   { to: '/cost-model', label: 'Cost Calculator' },
 ]
 
@@ -24,8 +24,8 @@ function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-center gap-2 text-center leading-snug">
             <span className="hidden sm:inline-flex h-1.5 w-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
             <span>
-              <span className="font-semibold text-white">CACR — a pilot study on routing code tasks to the cheapest capable model</span>
-              <span className="hidden sm:inline text-slate-400"> — 8 models, 3 task types, n=30 trials per task. Workload-specific results, not a general benchmark.</span>
+              <span className="font-semibold text-white">CACR routes for the cost of being wrong, not the cost of being expensive</span>
+              <span className="hidden sm:inline text-slate-400"> — pilot study: 8 models, 3 task types, n=30 per task. Workload-specific, not a general benchmark.</span>
             </span>
           </div>
         </div>

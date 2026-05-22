@@ -8,6 +8,28 @@ models on code-focused tasks, measures confidence calibration, and computes
 cascade-aware cost models. It also surfaces the limits of confidence-based
 routing in an interactive comparison tool.
 
+## Thesis (sharpened 2026-05-22)
+
+The project thesis is sharpened to: **"the cost of being wrong > the cost of
+being expensive."** Every other LLM router optimizes for the cheapest model
+that passes a quality bar. CACR's differentiator is optimizing for the cheapest
+model to *be wrong about* inside a multi-step pipeline — a confident mistake at
+step 1 compounds through every downstream step and forces a re-run on top.
+Keep dashboard copy, framing, and future features aligned to this: the headline
+question is "what does a wrong answer cost?", not "what is the cheapest model?"
+The dashboard reframe landed in commit `feat(dashboard): reframe around
+cost-of-being-wrong thesis` — landing page, the renamed "Cost of Being Wrong"
+tab (was "Cost of Bad Routing"), a modeled cascade-cost scenario, and a
+per-model silent-failure (overconfident-wrong) section.
+
+Honesty guardrails are non-negotiable and apply to every future change: every
+number carries a visible sample size; claims are qualified "on this workload"
+not "in general"; thin data is stated as thin (n=30 is a pilot, say so);
+modeled scenarios are labeled "modeled" (not "observed"); cascade failures are
+never simulated or fabricated — modeled scenarios use empirical per-step costs
+only; and the router's behavior is described honestly (in current data Flash
+Lite clears the floor on every task, so live escalation never fires).
+
 ## Architecture
 
 ```

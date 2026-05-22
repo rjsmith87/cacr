@@ -157,7 +157,7 @@ export default function ModelEfficiency() {
 
       <ELI5Panel
         dataSummary={modelSummaries.map(m => `${m.model}: avg efficiency=${m.avgEfficiency.toFixed(1)}, avg score=${m.avgScore.toFixed(2)}, avg cost=$${m.avgCost.toFixed(6)}`).join('\n')}
-        promptHint="You are explaining a model efficiency chart (score-to-cost ratio) to a non-technical engineer. Explain the score/cost ratio concept in plain English. Which model gives the most value per dollar and why that matters more than raw accuracy alone? Use the actual model names and numbers."
+        promptHint="You are explaining a model efficiency chart (score-to-cost ratio) to a non-technical engineer. Explain the score/cost ratio in plain English and name the model with the highest ratio. Then add the honest caveat: this ratio is risk-blind — it credits a confident wrong answer exactly like a correct one, so it measures accuracy-per-dollar, not safety-per-dollar; a risk-adjusted version would penalize each model for its silent-failure rate. Use the actual model names and numbers. Do not call any model a 'winner' or 'best value'."
       />
     </div>
   )

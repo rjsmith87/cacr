@@ -106,6 +106,13 @@ export default function CapabilityMatrix() {
           the router uses for its routing decisions. These are workload-specific results on code
           tasks, not a general-purpose benchmark. Hover any cell for the full numbers.
         </p>
+        <p className="text-slate-500 text-sm mt-3 max-w-3xl leading-relaxed">
+          Raw accuracy isn't the whole risk picture. A model at 0.90 accuracy with a
+          0.10 silent-failure rate — confidently wrong one call in ten — is more dangerous
+          inside a multi-step pipeline than one at 0.85 accuracy with a 0.01 silent-failure
+          rate. The <span className="font-medium text-slate-600">Cost of Being Wrong</span>{' '}
+          tab measures that cut.
+        </p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 overflow-x-auto shadow-sm">
@@ -192,8 +199,12 @@ export default function CapabilityMatrix() {
           </div>
           <h3 className="text-2xl font-bold text-slate-900 tracking-tight">Cost-Normalized Efficiency</h3>
           <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-            The same models from the matrix above, divided by expected cost. Higher bars = more value per dollar.
-            Useful when you have a fixed budget per request and want the most accuracy your money can buy.
+            The same models from the matrix above, scored per dollar (mean score ÷ expected cost).
+            Higher bars = more raw accuracy per dollar. One honest limitation: this ratio is
+            risk-blind — it credits a confident wrong answer exactly like a correct one. A truly
+            risk-adjusted value metric would dock each model for its silent-failure rate (see the
+            <span className="font-medium text-slate-700"> Cost of Being Wrong</span> tab). Read
+            these bars as accuracy-per-dollar, not safety-per-dollar.
           </p>
         </div>
         <ModelEfficiency />

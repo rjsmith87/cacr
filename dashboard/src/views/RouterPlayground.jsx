@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import ELI5Panel from '../components/ELI5Panel'
+import CascadeCostScenario from '../components/CascadeCostScenario'
+import SilentFailures from '../components/SilentFailures'
 import { modelColor, shortLabel } from '../lib/modelLabels'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
@@ -154,20 +156,84 @@ export default function CostOfBadRouting() {
 
   return (
     <div>
+      <div className="mb-8">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-teal-700 font-semibold mb-2">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500" />
+          The core thesis
+        </div>
+        <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Cost of Being Wrong</h2>
+        <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
+          Every other LLM router optimizes for the cheapest model that passes. CACR
+          optimizes for the cheapest model to be <em>wrong</em> about: per-token pricing
+          tells you what a call costs, not what a <em>wrong</em> call costs. In a
+          multi-step pipeline a confident mistake at step 1 turns every downstream call
+          into paid-for waste and forces a re-run on top. That compounding — not the
+          sticker price — is the bill that matters.
+        </p>
+      </div>
+
+      {/* ── The compounding cost — modeled cascade scenario ───────────── */}
+      <section className="mb-10">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-indigo-600 font-semibold mb-2">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500" />
+          The thesis, in numbers
+        </div>
+        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          The compounding cost of a wrong answer
+        </h3>
+        <p className="text-slate-600 mt-2 mb-4 max-w-3xl leading-relaxed">
+          The same 4-step security pipeline, run two ways. Naive routing picks the
+          cheapest model; when its step 1 is confidently wrong, steps 2–4 run on broken
+          input and the whole pipeline re-runs on a bigger model. CACR prices that
+          retry risk up front and routes accordingly.
+        </p>
+        <CascadeCostScenario />
+        <p className="text-xs text-slate-500 mt-3 max-w-3xl leading-relaxed">
+          <span className="font-semibold text-slate-600">Why not just use RouteLLM?</span>{' '}
+          RouteLLM optimizes per-call quality-for-cost. CACR optimizes pipeline-level
+          cost including cascade failure — they solve different problems. A RouteLLM
+          baseline on identical inputs is on the roadmap.
+        </p>
+      </section>
+
+      {/* ── Silent failures — overconfident-wrong rate per model ──────── */}
+      <section className="mb-10">
+        <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-red-600 font-semibold mb-2">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500" />
+          The failure mode routing can't catch
+        </div>
+        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          Silent failures: when the model is wrong AND confident
+        </h3>
+        <p className="text-slate-600 mt-2 mb-4 max-w-3xl leading-relaxed">
+          A model that fails loudly — low confidence — gets escalated. A model that
+          fails quietly — high confidence, wrong answer — sails through unescalated and
+          poisons every downstream step. That is the failure mode routing is supposed to
+          prevent, and the one confidence-based escalation alone cannot catch. Below, for
+          each model: how often a high-confidence answer was actually wrong, from real
+          per-call data.
+        </p>
+        <SilentFailures />
+      </section>
+
+      {/* ── Routing economics at volume ───────────────────────────────── */}
       <div className="mb-6">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-teal-700 font-semibold mb-2">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500" />
-          Original thesis · Cascade failure pricing
+          Routing economics at your volume
         </div>
-        <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Cost of Bad Routing</h2>
+        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+          What routing costs add up to
+        </h3>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Static per-token pricing hides the real bill: when a model fails, cascade retries
-          compound the cost, so a model with a low sticker price can cost more end-to-end
-          than a pricier, more reliable one. This view rolls per-call expected cost up to a
-          monthly total at your chosen volume. Note: in the current pilot data, Gemini Flash
-          Lite is cost-optimal on every task that clears the accuracy floor, so CACR's
-          per-task pick reduces to "pick Flash Lite" wherever a model qualifies — this view
-          demonstrates the costing method, it does not yet prove a routing win.
+          This rolls per-call expected cost — including cascade-failure pricing — up to a
+          monthly total at your volume. One caveat stated up front: in the current pilot
+          data Gemini Flash Lite is cost-optimal on every task that clears the accuracy
+          floor, so CACR's per-task pick reduces to "pick Flash Lite" wherever a model
+          qualifies. This is a pilot study (n=30 per task — directional, not definitive);
+          it demonstrates the costing methodology, not a leaderboard. The router becomes
+          interesting on heterogeneous workloads where models disagree — expanding the
+          task battery is next.
         </p>
       </div>
 

@@ -168,13 +168,22 @@ export default function LiveRouter() {
       <div className="mb-6">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-teal-700 font-semibold mb-2">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500" />
-          Interactive · Single live model call
+          Cascade-Aware Confidence Routing
         </div>
-        <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Try the Router</h2>
+        <h2 className="text-3xl font-bold text-slate-900 tracking-tight">
+          What does a wrong answer actually cost?
+        </h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Send a real task to the API and watch CACR choose a model, call it, and decide
-          whether to escalate. Every run here is a single live call (n=1) — separate from
-          the aggregated pilot-study results on the other tabs.
+          Most LLM routers pick the cheapest model that passes. CACR picks the cheapest
+          model to be <em>wrong</em> about — because in a multi-step pipeline, a confident
+          mistake at step 1 compounds through every step downstream.
+        </p>
+        <p className="text-slate-500 text-sm mt-3 max-w-3xl leading-relaxed">
+          Below, send a real task to the live API and watch the router choose a model,
+          call it, and decide whether to escalate. Each run is a single live call (n=1) —
+          separate from the aggregated pilot-study data on the other tabs. The{' '}
+          <span className="font-medium text-slate-600">Cost of Being Wrong</span> tab
+          works the thesis through in full.
         </p>
       </div>
 
