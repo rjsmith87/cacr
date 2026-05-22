@@ -120,28 +120,38 @@ class LookupTableRouter:
                 ),
             )
 
-        # All-fail path: no model on this task meets the minimum floor. Pick
-        # the best available so the caller can still proceed, but flag it
-        # loudly so downstream UIs can show the warning to the user.
-        best_avail = max(task_rows, key=lambda r: r["mean_score"])
+        # All-fail path: no model on this task meets the minimum floor.
+        # When every model is below the floor, the score differences
+        # between them don't buy trustworthy output — every answer needs
+        # human review regardless of which model produced it. So cost
+        # decides: route to the cheapest model and flag below_threshold
+        # loudly. (Previously this returned the highest-scoring model,
+        # which made a cost-optimization router recommend the MOST
+        # expensive model — e.g. Opus 4.7 — on exactly the tasks where
+        # quality can't be trusted. Paying a premium for a marginal,
+        # still-unreliable score is the opposite of CACR's thesis.)
+        cheapest = min(task_rows, key=lambda r: r["expected_cost_usd"])
+        cheap_cost = float(cheapest["expected_cost_usd"])
         warning_text = (
-            f"All evaluated models score below {MIN_ACCEPTABLE_SCORE} on {task}. "
-            f"Best available is {best_avail['model']} at score "
-            f"{best_avail['mean_score']:.2f}. Consider human review or task "
-            f"reformulation."
+            f"No model qualifies on {task} — every evaluated model scores "
+            f"below the {MIN_ACCEPTABLE_SCORE:.2f} accuracy floor. Defaulting "
+            f"to the cheapest model ({cheapest['model']}, score "
+            f"{cheapest['mean_score']:.2f}, ~${cheap_cost:.7f}/call). All "
+            f"outputs on this task need human review."
         )
         return RoutingDecision(
-            recommended_model=best_avail["model"],
-            expected_cost=float(best_avail["expected_cost_usd"]),
+            recommended_model=cheapest["model"],
+            expected_cost=cheap_cost,
             confidence_interval=(
-                max(0.0, best_avail["mean_score"] - 0.1),
-                min(1.0, best_avail["mean_score"] + 0.1),
+                max(0.0, cheapest["mean_score"] - 0.1),
+                min(1.0, cheapest["mean_score"] + 0.1),
             ),
             reasoning=(
                 f"No model meets MIN_ACCEPTABLE_SCORE ({MIN_ACCEPTABLE_SCORE}) "
-                f"for {task}. Returning best available: {best_avail['model']} "
-                f"at score={best_avail['mean_score']:.2f}, "
-                f"cost=${float(best_avail['expected_cost_usd']):.8f}."
+                f"for {task}. Every model is unreliable here, so cost decides: "
+                f"defaulting to the cheapest, {cheapest['model']} "
+                f"(score={cheapest['mean_score']:.2f}, cost=${cheap_cost:.8f}). "
+                f"All outputs need human review."
             ),
             below_threshold=True,
             warning=warning_text,

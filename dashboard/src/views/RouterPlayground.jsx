@@ -100,14 +100,15 @@ export default function CostOfBadRouting() {
     })
 
     // CACR routing: per task pick the cheapest passing model (>= 0.70);
-    // if nothing passes, pick the best-available (highest mean_score)
-    // and inherit a below-threshold flag for that task.
+    // if nothing passes, pick the cheapest model overall — every option
+    // is unreliable, so paying more for a marginal score gain buys
+    // nothing, and cost decides. Mirrors LookupTableRouter.route()'s
+    // all-fail path. The below-threshold flag is set for that task.
     const cacrPicks = tasks.map(t => {
       const rows = matrix.filter(r => r.task === t)
       const passing = rows.filter(r => r.mean_score >= MIN_ACCEPTABLE_SCORE)
-      const row = passing.length
-        ? passing.reduce((best, r) => r.expected_cost_usd < best.expected_cost_usd ? r : best)
-        : rows.reduce((best, r) => r.mean_score > best.mean_score ? r : best, rows[0])
+      const pool = passing.length ? passing : rows
+      const row = pool.reduce((best, r) => r.expected_cost_usd < best.expected_cost_usd ? r : best, pool[0])
       return { task: t, row, passing: passing.length > 0 }
     })
     const cacrStrategy = buildStrategy('CACR routing', cacrPicks, 'cacr')
@@ -352,8 +353,8 @@ export default function CostOfBadRouting() {
         <p className="mt-3 text-xs text-slate-500 leading-relaxed">
           Per-task scores below 0.70 are shown in red. CACR routing's "≥0.7" count is the number of tasks where
           a model actually exists that clears the global floor — when nothing exists (e.g. Code Summary on this
-          dataset) CACR returns best-available with a below-threshold warning rather than silently picking a
-          sub-floor model.
+          dataset) CACR defaults to the cheapest model (every option is unreliable, so cost decides) and attaches
+          a below-threshold warning rather than silently picking a sub-floor model as if it were safe.
         </p>
       </div>
 

@@ -952,10 +952,35 @@ def test_live_router_cascades_when_initial_confidence_below_threshold():
     assert len(calls) == 2
 
 
+def test_lookup_router_all_fail_routes_to_cheapest_not_highest_score():
+    """When no model clears MIN_ACCEPTABLE_SCORE, the router must route to
+    the CHEAPEST model, not the highest-scoring one. Every output needs
+    human review regardless of model, so paying a premium for a
+    marginally-higher but still-unreliable score is the opposite of
+    CACR's cost-optimization thesis."""
+    matrix = [
+        # Highest score, most expensive — the old behavior would pick this.
+        _matrix_row("CodeSummarization", "premium", 0.52, 0.00325),
+        # Lowest cost, lower score — the correct pick now.
+        _matrix_row("CodeSummarization", "cheap", 0.42, 0.00006),
+        _matrix_row("CodeSummarization", "mid", 0.40, 0.00065),
+    ]
+    decision = _fake_lookup(matrix).route("CodeSummarization")
+
+    assert decision.recommended_model == "cheap"
+    assert decision.recommended_model != "premium"  # never the priciest
+    assert decision.expected_cost == 0.00006
+    assert decision.below_threshold is True
+    assert decision.warning is not None
+    assert "cheap" in decision.warning
+    assert "human review" in decision.warning.lower()
+
+
 def test_live_router_flags_below_threshold_for_codesummarization():
     """No model in the shipped matrix scores >= 0.70 on CodeSummarization.
-    The router must surface best-available + below_threshold + warning
-    rather than silently picking a sub-floor model."""
+    The router must route to the cheapest model and surface
+    below_threshold + warning rather than silently picking a sub-floor
+    model — and rather than picking the priciest model by score."""
     def runner(_model: str, _prompt: str) -> dict:
         return {
             "output": "summary text\nconfidence: 6",
@@ -976,6 +1001,9 @@ def test_live_router_flags_below_threshold_for_codesummarization():
     assert result.below_threshold is True
     assert result.warning is not None
     assert "0.7" in result.warning  # references MIN_ACCEPTABLE_SCORE
+    # All-fail path routes to the cheapest model in the shipped matrix
+    # (Flash Lite on CodeSummarization), not the highest-scoring Opus.
+    assert result.model_used == "gemini-2.5-flash-lite"
 
 
 def test_compare_all_models_returns_per_model_results_and_routing_pick():
