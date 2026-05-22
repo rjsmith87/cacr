@@ -1,107 +1,120 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 
+// ── Canvas layout constants (px in viewBox coords) ────────────────────
+// Wider than v2 so 8 dense nodes + an infrastructure row have room to
+// breathe; edge labels live in their own clear bands (y=105 above the
+// routing nodes, y=540 above the infrastructure row).
+const VIEW_W = 1440
+const VIEW_H = 720
+const TOP_Y = 190
+const CASC_Y = 395
+const INFRA_Y = 590
+const RECT_W = 190
+const RECT_H = 90
+const DIAMOND_R = 80
+const INFRA_H = 64
+
 // ── Routing pipeline nodes ────────────────────────────────────────────
-// All labels use real file names, real function names, real field names
-// from the codebase (router/complexity.py, router/cost_model.py, etc.).
-// The data lines on each node are concrete examples — the *flow* through
-// the system is what's illustrated, not a particular observed trace.
+// All labels use real file / function / field names from the codebase.
+// The numeric values are illustrative (a concrete trace); the *flow* is
+// what's shown, not a measured run — see the page disclaimer.
 const NODES = [
   {
-    id: 'task', n: 1, shape: 'rect', cx: 110, cy: 160,
+    id: 'task', n: 1, cx: 125, cy: TOP_Y, shape: 'rect',
     title: 'POST /api/route/run',
     lines: ['{ task_type, task,', '  escalation_threshold }', 'rate-limit 15/min/IP'],
     file: 'api/main.py', fn: 'route_run()',
     detail: 'Flask endpoint. Validates task_type ∈ {CodeReview, SecurityVuln, CodeSummarization, TextToSQL}, length-bounds the snippet, then calls route_and_run() with the payload.',
   },
   {
-    id: 'complexity', n: 2, shape: 'rect', cx: 310, cy: 160,
+    id: 'complexity', n: 2, cx: 360, cy: TOP_Y, shape: 'rect',
     title: 'complexity.py',
-    lines: ['cf_count, nesting_depth,', 'import_count, has_recursion', '→ easy | medium | hard'],
+    lines: ['cf_count · nesting_depth', 'imports · has_recursion', '→ easy | medium | hard'],
     file: 'router/complexity.py', fn: 'infer_complexity(code)',
     detail: 'Regex-based static analysis (not AST). Counts control-flow keywords, imports, measures indent-based nesting depth, and runs a def-name DFS for recursion. Free signal — no model called yet.',
   },
   {
-    id: 'confidence', n: 3, shape: 'rect', cx: 510, cy: 160,
+    id: 'confidence', n: 3, cx: 575, cy: TOP_Y, shape: 'rect',
     title: 'SLM call',
     lines: ['model: flash-lite', 'confidence_score: 8/10', 'logprob_mean: −0.09'],
     file: 'router/cascade_router.py', fn: 'CascadeAwareRouter.run_step()',
     detail: 'Cheapest model passing the 0.70 floor is called via adapter.generate_structured(). Returns text + (for OpenAI / Gemini adapters) a logprob_mean. Self-reported confidence is parsed from a "confidence: N" line in the output.',
   },
   {
-    id: 'cost', n: 4, shape: 'diamond', cx: 695, cy: 160,
+    id: 'cost', n: 4, cx: 775, cy: TOP_Y, shape: 'diamond',
     title: 'cost model',
-    lines: ['E[cost] = P(fail)', '× retry_cost', '× cascade_depth'],
+    lines: ['E[cost] = P(fail)', '× retry_cost × depth'],
     file: 'router/cost_model.py', fn: 'compute_expected_cost()',
     detail: 'The thesis. If confidence is below escalation_threshold, the cost model decides: stay cheap (risk a re-run) vs. go bigger now. Honest note: in current pilot data Flash Lite clears the 0.70 floor on every task, so this branch rarely fires yet — the live router almost always takes the cheap path.',
   },
   {
-    id: 'cascade', n: 5, shape: 'rect', cx: 620, cy: 345,
+    id: 'cascade', n: 5, cx: 695, cy: CASC_Y, shape: 'rect',
     title: 'cascade cost',
-    lines: ['P(fail)=0.6  retry=$0.00003', 'depth=4', '→ E[retry] ≈ $0.000072'],
+    lines: ['P(fail)=0.6 · depth=4', 'retry=$0.00003', '→ E[retry] ≈ $0.000072'],
     file: 'router/cost_model.py', fn: 'compute_expected_cost(input, output, mean_score, …)',
     detail: 'On the low-confidence branch: P(fail) = 1 − mean_score (from the benchmark), retry_cost ≈ per-call cost of one fallback model call, cascade_depth = how many downstream steps a wrong answer poisons. The product is the expected wasted spend if we stay cheap.',
   },
   {
-    id: 'routing', n: 6, shape: 'rect', cx: 830, cy: 345,
+    id: 'routing', n: 6, cx: 950, cy: CASC_Y, shape: 'rect',
     title: 'policy.py',
-    lines: ['LookupTableRouter.route()', 'if E[retry] > Δfrontier:', '   escalate'],
+    lines: ['LookupTableRouter', '.route(task)', 'if E[retry] > Δ → escalate'],
     file: 'router/policy.py', fn: 'LookupTableRouter.route(task)',
     detail: 'Picks the cheapest model with mean_score ≥ MIN_ACCEPTABLE_SCORE (0.70). If the expected retry risk on the cheap pick exceeds the frontier-model premium, escalate up front; otherwise stay cheap. When no model clears the floor, routes to the cheapest (paying more for a marginal score buys nothing).',
   },
   {
-    id: 'model', n: 7, shape: 'rect', cx: 920, cy: 160,
+    id: 'model', n: 7, cx: 1075, cy: TOP_Y, shape: 'rect',
     title: 'gemini-2.5-flash-lite',
-    lines: ['$0.10 in / $0.40 out per MTok', 'adapter.generate_structured()'],
+    lines: ['$0.10 / $0.40 per MTok', 'generate_structured()'],
     file: 'models/gemini_flash_lite_adapter.py', fn: 'GeminiFlashLite.generate_structured(prompt)',
     detail: 'Live HTTPS call to the chosen provider\'s SDK. Records token counts, latency, raw output. The model shown is the typical pick in current data; the adapter abstracts the 8 supported models behind a common interface.',
   },
   {
-    id: 'result', n: 8, shape: 'rect', cx: 1135, cy: 160,
+    id: 'result', n: 8, cx: 1295, cy: TOP_Y, shape: 'rect',
     title: 'LiveRouteResponse',
-    lines: ['{ score: 0.93,', '  cost_estimate: $0.0000299,', '  cascaded: false }'],
+    lines: ['{ score: 0.93,', '  cost: $0.0000299,', '  cascaded: false }'],
     file: 'router/live_router.py', fn: 'route_and_run() → LiveRouteResponse',
-    detail: 'A dataclass with response text, model_used, cost_estimate, latency_ms, cascaded, below_threshold, plus the full trace of any escalation (initial_model, escalation_model, …). Serialised as JSON back to the caller.',
+    detail: 'A dataclass with response text, model_used, cost_estimate, latency_ms, cascaded, below_threshold, plus the full trace of any escalation. Serialised as JSON back to the caller.',
   },
 ]
 
-// ── Infrastructure layer (visually secondary) ─────────────────────────
+// ── Infrastructure layer (visually secondary, dashed borders) ─────────
 const INFRA = [
   {
-    id: 'dashboard', cx: 130, cy: 560, w: 200,
+    id: 'dashboard', cx: 130, cy: INFRA_Y, w: 200,
     title: 'React Dashboard',
     lines: ['dashboard/ · React 19', 'Vite · Recharts · Tailwind 4', 'Render static site'],
-    detail: 'The browser-facing app. Reads aggregated data from the Flask API (capability matrix, calibration scatter, per-call replay, cost matrix) and renders the views you\'re looking at. Deployed as a static site on Render with a clearCache deploy step for index.html cache busting.',
+    detail: 'The browser-facing app. Reads aggregated data from the Flask API (capability matrix, calibration scatter, per-call replay, cost matrix) and renders the views you\'re looking at. Deployed as a static site on Render with a clearCache deploy step.',
   },
   {
-    id: 'flask', cx: 390, cy: 560, w: 200,
+    id: 'flask', cx: 400, cy: INFRA_Y, w: 200,
     title: 'Flask API',
-    lines: ['api/main.py', 'gunicorn (gthread, 180s)', 'Render web service'],
-    detail: 'Hosts the routing pipeline above plus 14 endpoints: live routing (/api/route/run, /api/cascade-compare), data reads (/api/capability-matrix, /api/calibration, /api/results/replay, …) and explanations (/api/explain with prompt-injection defences). Standard plan (2 GB) so cascade-compare doesn\'t OOM.',
+    lines: ['api/main.py', 'gunicorn · gthread · 180s', 'Render web service'],
+    detail: 'Hosts the routing pipeline above plus 14 endpoints: live routing (/api/route/run, /api/cascade-compare), data reads (/api/capability-matrix, /api/calibration, /api/results/replay, …) and explanations (/api/explain with prompt-injection defences).',
   },
   {
-    id: 'bq', cx: 640, cy: 560, w: 200,
+    id: 'bq', cx: 670, cy: INFRA_Y, w: 200,
     title: 'BigQuery',
-    lines: ['cacr_results.benchmark_calls', 'benchmark_summaries', 'pipeline_results'],
+    lines: ['cacr_results', 'benchmark_calls · _summaries', 'pipeline_results'],
     detail: 'GCP BigQuery dataset cacr_results. Per-call rows are streamed via results/bq_writer.py with idempotent dedup by (run_ts, task, model, example_idx). The Flask API reads aggregations to serve the dashboard; runner.py writes new benchmark runs.',
   },
   {
-    id: 'apis', cx: 910, cy: 560, w: 230,
+    id: 'apis', cx: 1075, cy: INFRA_Y, w: 230,
     title: 'Model APIs',
-    lines: ['Anthropic · Google AI · OpenAI', 'Haiku, Opus / Flash, Flash Lite, Pro', 'GPT-5, o3, 4o-mini  +Baseten (planned)'],
+    lines: ['Anthropic · Google AI · OpenAI', '8 adapters · models/', '+ Baseten (planned)'],
     detail: 'The eight model adapters in models/ each wrap a provider\'s SDK (anthropic, google-genai, openai). Baseten is planned for self-hosted open models (Phi-3, Qwen, Llama 70B) once that pipeline is wired up; not yet implemented.',
   },
   {
-    id: 'ci', cx: 1145, cy: 560, w: 160,
+    id: 'ci', cx: 1320, cy: INFRA_Y, w: 180,
     title: 'GitHub Actions',
     lines: ['python-ci.yml', 'ui-tests.yml', 'pytest + Playwright'],
     detail: '.github/workflows/python-ci.yml runs pytest on push/PR to main; ui-tests.yml runs Playwright E2E on the dashboard. Plus runner.py — the batch benchmark process — writes its results to BigQuery, separate from the live request path.',
   },
 ]
 
-// ── Particle paths (offset-path coords match the SVG coords above) ────
-const GREEN_D = 'M110,160 L310,160 L510,160 L695,160 L920,160 L1135,160'
-const CASCADE_D = 'M110,160 L310,160 L510,160 L695,160 L620,345 L830,345 L920,160 L1135,160'
-const DUR = { green: 8.0, amber: 11.2, red: 11.2 }
+// ── Particle paths (offset-path d-strings match SVG coords) ───────────
+const GREEN_D = `M125,${TOP_Y} L360,${TOP_Y} L575,${TOP_Y} L775,${TOP_Y} L1075,${TOP_Y} L1295,${TOP_Y}`
+const CASCADE_D = `M125,${TOP_Y} L360,${TOP_Y} L575,${TOP_Y} L775,${TOP_Y} L695,${CASC_Y} L950,${CASC_Y} L1075,${TOP_Y} L1295,${TOP_Y}`
+const DUR = { green: 8.5, amber: 11.5, red: 11.5 }
 const KINDS = {
   green: { color: '#34d399', stat: 'cheap', d: GREEN_D },
   amber: { color: '#fbbf24', stat: 'frontier', d: CASCADE_D },
@@ -117,44 +130,46 @@ function pickKind() {
 
 // ── SVG building blocks ───────────────────────────────────────────────
 function RoutingNode({ node, selected, onClick }) {
-  const sel = selected ? '#2dd4bf' : '#64748b'
+  const stroke = selected ? '#2dd4bf' : '#64748b'
   if (node.shape === 'diamond') {
-    const r = 78
+    const r = DIAMOND_R
+    const { cx, cy } = node
     return (
       <g onClick={onClick} style={{ cursor: 'pointer' }}>
         <polygon
-          points={`${node.cx},${node.cy - r} ${node.cx + r},${node.cy} ${node.cx},${node.cy + r} ${node.cx - r},${node.cy}`}
+          points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
           fill="#0f2e2b" stroke={selected ? '#2dd4bf' : '#14b8a6'}
           strokeWidth={selected ? 3 : 2.5}
         />
-        <text x={node.cx} y={node.cy - 22} textAnchor="middle" fill="#5eead4"
+        <text x={cx} y={cy - 26} textAnchor="middle" fill="#5eead4"
           fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
           {node.title}
         </text>
         {node.lines.map((l, i) => (
-          <text key={i} x={node.cx} y={node.cy - 4 + i * 13} textAnchor="middle"
-            fill="#a7f3d0" fontSize="11" fontFamily="ui-monospace, monospace">{l}</text>
+          <text key={i} x={cx} y={cy - 7 + i * 13} textAnchor="middle"
+            fill="#a7f3d0" fontSize="10" fontFamily="ui-monospace, monospace">{l}</text>
         ))}
-        <text x={node.cx} y={node.cy + 38} textAnchor="middle" fill="#99f6e4" fontSize="9">
+        <text x={cx} y={cy + 42} textAnchor="middle" fill="#99f6e4" fontSize="9">
           the thesis
         </text>
       </g>
     )
   }
-  const w = 168, h = 84
+  const { cx, cy } = node
   return (
     <g onClick={onClick} style={{ cursor: 'pointer' }}>
-      <rect x={node.cx - w / 2} y={node.cy - h / 2} width={w} height={h} rx={10}
-        fill="#1e293b" stroke={sel} strokeWidth={selected ? 2.5 : 1.5} />
-      <text x={node.cx} y={node.cy - 22} textAnchor="middle" fill="#e2e8f0"
-        fontSize="12" fontWeight="700" fontFamily="ui-monospace, monospace">
+      <rect x={cx - RECT_W / 2} y={cy - RECT_H / 2}
+        width={RECT_W} height={RECT_H} rx={10}
+        fill="#1e293b" stroke={stroke} strokeWidth={selected ? 2.5 : 1.5} />
+      <text x={cx} y={cy - 26} textAnchor="middle" fill="#e2e8f0"
+        fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
         {node.title}
       </text>
       {node.lines.map((l, i) => (
-        <text key={i} x={node.cx} y={node.cy - 5 + i * 13} textAnchor="middle"
-          fill="#94a3b8" fontSize="10.5" fontFamily="ui-monospace, monospace">{l}</text>
+        <text key={i} x={cx} y={cy - 9 + i * 12} textAnchor="middle"
+          fill="#94a3b8" fontSize="10" fontFamily="ui-monospace, monospace">{l}</text>
       ))}
-      <text x={node.cx} y={node.cy + h / 2 - 6} textAnchor="middle" fill="#64748b"
+      <text x={cx} y={cy + RECT_H / 2 - 8} textAnchor="middle" fill="#64748b"
         fontSize="9">step {node.n}</text>
     </g>
   )
@@ -162,29 +177,28 @@ function RoutingNode({ node, selected, onClick }) {
 
 function InfraNode({ node, selected, onClick }) {
   const stroke = selected ? '#94a3b8' : '#475569'
-  const h = 62
+  const { cx, cy, w } = node
   return (
     <g onClick={onClick} style={{ cursor: 'pointer' }}>
-      <rect x={node.cx - node.w / 2} y={node.cy - h / 2} width={node.w} height={h} rx={9}
+      <rect x={cx - w / 2} y={cy - INFRA_H / 2} width={w} height={INFRA_H} rx={9}
         fill="#0b1220" stroke={stroke} strokeWidth={selected ? 2 : 1.25}
         strokeDasharray="5 4" />
-      <text x={node.cx} y={node.cy - 16} textAnchor="middle" fill="#cbd5e1"
+      <text x={cx} y={cy - 18} textAnchor="middle" fill="#cbd5e1"
         fontSize="11" fontWeight="600" fontFamily="ui-monospace, monospace">
         {node.title}
       </text>
       {node.lines.map((l, i) => (
-        <text key={i} x={node.cx} y={node.cy - 1 + i * 11} textAnchor="middle"
+        <text key={i} x={cx} y={cy - 3 + i * 11} textAnchor="middle"
           fill="#64748b" fontSize="9" fontFamily="ui-monospace, monospace">{l}</text>
       ))}
     </g>
   )
 }
 
-function EdgeLabel({ x, y, children, fill = '#94a3b8', rotate }) {
-  const transform = rotate ? `rotate(${rotate} ${x} ${y})` : undefined
+function EdgeLabel({ x, y, children, fill = '#94a3b8' }) {
   return (
     <text x={x} y={y} textAnchor="middle" fill={fill}
-      fontSize="10" fontFamily="ui-monospace, monospace" transform={transform}>
+      fontSize="9.5" fontFamily="ui-monospace, monospace">
       {children}
     </text>
   )
@@ -230,9 +244,8 @@ export default function HowItWorks() {
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">How It Works</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
           Top half: the request path through CACR's router, end to end.
-          Bottom half (dashed): the infrastructure those steps actually run on —
-          Flask API on Render, BigQuery for measurements, the dashboard you're in,
-          and the model APIs the router calls. Click any node for source-file detail.
+          Bottom half (dashed): the infrastructure those steps actually run on.
+          Click any node for source-file detail.
         </p>
         <p className="text-xs text-slate-500 mt-2 max-w-3xl leading-relaxed">
           Illustrative — this is the flow CACR is <em>designed</em> to run. The dot mix
@@ -253,8 +266,8 @@ export default function HowItWorks() {
             animation-iteration-count: 1; animation-fill-mode: forwards;
           }
         `}</style>
-        <div className="relative mx-auto" style={{ width: 1240, height: 640 }}>
-          <svg width={1240} height={640} viewBox="0 0 1240 640">
+        <div className="relative mx-auto" style={{ width: VIEW_W, height: VIEW_H }}>
+          <svg width={VIEW_W} height={VIEW_H} viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}>
             <defs>
               <filter id="cacr-glow" x="-60%" y="-60%" width="220%" height="220%">
                 <feGaussianBlur stdDeviation="3" result="b" />
@@ -269,35 +282,38 @@ export default function HowItWorks() {
               </marker>
             </defs>
 
-            {/* Section dividers / labels */}
-            <text x={28} y={36} fill="#5eead4" fontSize="11" fontWeight="700"
-              fontFamily="ui-monospace, monospace" letterSpacing="1">
+            {/* Section labels + divider */}
+            <text x={28} y={32} fill="#5eead4" fontSize="11" fontWeight="700"
+              fontFamily="ui-monospace, monospace" letterSpacing="1.2">
               ROUTING PIPELINE
             </text>
-            <line x1={28} y1={460} x2={1212} y2={460} stroke="#1e293b"
+            <line x1={28} y1={485} x2={VIEW_W - 28} y2={485} stroke="#1e293b"
               strokeWidth={1} strokeDasharray="6 6" />
-            <text x={28} y={486} fill="#94a3b8" fontSize="11" fontWeight="700"
-              fontFamily="ui-monospace, monospace" letterSpacing="1">
+            <text x={28} y={510} fill="#94a3b8" fontSize="11" fontWeight="700"
+              fontFamily="ui-monospace, monospace" letterSpacing="1.2">
               INFRASTRUCTURE
             </text>
 
             {/* Routing connection lines (glowing) */}
             <g fill="none" filter="url(#cacr-glow)" strokeLinecap="round">
-              <path d="M110,160 L695,160" stroke="#0d9488" strokeWidth="2.5" />
-              <path d="M695,160 L920,160" stroke="#10b981" strokeWidth="2.5" />
-              <path d="M695,160 L620,345 L830,345 L920,160" stroke="#d97706" strokeWidth="2.5" />
-              <path d="M920,160 L1135,160" stroke="#0d9488" strokeWidth="2.5" />
+              <path d={`M125,${TOP_Y} L775,${TOP_Y}`} stroke="#0d9488" strokeWidth="2.5" />
+              <path d={`M775,${TOP_Y} L1075,${TOP_Y}`} stroke="#10b981" strokeWidth="2.5" />
+              <path d={`M775,${TOP_Y} L695,${CASC_Y} L950,${CASC_Y} L1075,${TOP_Y}`}
+                stroke="#d97706" strokeWidth="2.5" />
+              <path d={`M1075,${TOP_Y} L1295,${TOP_Y}`} stroke="#0d9488" strokeWidth="2.5" />
             </g>
 
-            {/* Routing edge labels (what passes between stages) */}
-            <EdgeLabel x={210} y={148}>{`{ code }`}</EdgeLabel>
-            <EdgeLabel x={410} y={148}>complexity = medium</EdgeLabel>
-            <EdgeLabel x={603} y={148}>confidence=0.87 · score=0.90</EdgeLabel>
-            <EdgeLabel x={808} y={148} fill="#34d399">risk &lt; threshold</EdgeLabel>
-            <EdgeLabel x={1028} y={148}>JSON</EdgeLabel>
-            <EdgeLabel x={650} y={250} fill="#fbbf24" rotate={-67}>risk &gt; threshold</EdgeLabel>
-            <EdgeLabel x={725} y={335} fill="#fbbf24">cascade_risk = $0.000072</EdgeLabel>
-            <EdgeLabel x={895} y={250} fill="#fbbf24" rotate={64}>escalate</EdgeLabel>
+            {/* Routing edge labels — clear row above all node tops (y=145+) */}
+            <EdgeLabel x={242.5} y={105}>{'{ code }'}</EdgeLabel>
+            <EdgeLabel x={467.5} y={105}>complexity = medium</EdgeLabel>
+            <EdgeLabel x={682.5} y={105}>confidence · score</EdgeLabel>
+            <EdgeLabel x={917.5} y={105} fill="#34d399">risk &lt; threshold</EdgeLabel>
+            <EdgeLabel x={1185} y={105}>JSON return</EdgeLabel>
+
+            {/* Cascade-detour labels — placed in safe gaps, never on lines */}
+            <EdgeLabel x={665} y={335} fill="#fbbf24">risk &gt; threshold</EdgeLabel>
+            <EdgeLabel x={822.5} y={462} fill="#fbbf24">cascade_risk = $0.000072</EdgeLabel>
+            <EdgeLabel x={1020} y={320} fill="#fbbf24">→ escalate</EdgeLabel>
 
             {/* Routing nodes */}
             {NODES.map(n => (
@@ -306,34 +322,34 @@ export default function HowItWorks() {
                 onClick={() => setSelected({ kind: 'routing', id: n.id })} />
             ))}
 
-            {/* Cross-layer link: Model-call node down to Model APIs */}
-            <line x1={920} y1={202} x2={920} y2={528} stroke="#475569"
-              strokeWidth="1.25" strokeDasharray="4 4" markerEnd="url(#arr)" />
-            <text x={930} y={350} fill="#64748b" fontSize="10"
+            {/* Cross-layer link: model-call node down to apis infra */}
+            <line x1={1075} y1={TOP_Y + RECT_H / 2 + 4}
+              x2={1075} y2={INFRA_Y - INFRA_H / 2 - 4}
+              stroke="#475569" strokeWidth="1.25" strokeDasharray="4 4"
+              markerEnd="url(#arr)" />
+            <text x={1090} y={418} fill="#64748b" fontSize="9.5"
               fontFamily="ui-monospace, monospace">HTTPS</text>
 
-            {/* Infra connection lines (dashed, dim) */}
+            {/* Infra arrows — straight between adjacent nodes */}
             <g stroke="#475569" strokeWidth="1.25" strokeDasharray="4 4" fill="none">
-              <line x1={230} y1={560} x2={290} y2={560} markerEnd="url(#arr)" />
-              <line x1={490} y1={560} x2={540} y2={560} markerEnd="url(#arr)" />
-              <line x1={740} y1={560} x2={795} y2={560} markerEnd="url(#arr)" />
-              <line x1={1025} y1={560} x2={1065} y2={560} markerEnd="url(#arr)" />
+              <line x1={232} y1={INFRA_Y} x2={296} y2={INFRA_Y} markerEnd="url(#arr)" />
+              <line x1={502} y1={INFRA_Y} x2={566} y2={INFRA_Y} markerEnd="url(#arr)" />
             </g>
-            <EdgeLabel x={260} y={552}>fetch /api/*</EdgeLabel>
-            <EdgeLabel x={515} y={552}>SELECT / INSERT</EdgeLabel>
-            <EdgeLabel x={767} y={552}>response</EdgeLabel>
-            <EdgeLabel x={1045} y={552}>CI</EdgeLabel>
+            <EdgeLabel x={264} y={540}>fetch /api/*</EdgeLabel>
+            <EdgeLabel x={534} y={540}>read · write</EdgeLabel>
+
+            {/* Flask → Model APIs — curves UNDER the row, bypasses BigQuery */}
+            <path d={`M 500,${INFRA_Y + 10} Q 730,${INFRA_Y + 90} 960,${INFRA_Y + 10}`}
+              fill="none" stroke="#475569" strokeWidth="1.25"
+              strokeDasharray="4 4" markerEnd="url(#arr)" />
+            <EdgeLabel x={730} y={INFRA_Y + 105} fill="#94a3b8">live HTTP</EdgeLabel>
 
             {/* User entry marker */}
-            <circle cx={28} cy={560} r={5} fill="#475569" />
-            <text x={42} y={564} fill="#94a3b8" fontSize="10"
-              fontFamily="ui-monospace, monospace">user</text>
-            <line x1={36} y1={560} x2={28} y2={560} stroke="#475569" strokeWidth="1.25"
-              strokeDasharray="4 4" />
-            <line x1={36} y1={560} x2={30} y2={560} stroke="#475569" strokeWidth="1.25" />
-            <line x1={68} y1={560} x2={28} y2={560} stroke="transparent" />
-            <line x1={45} y1={560} x2={30} y2={560} stroke="#475569" strokeWidth="1.25"
-              markerEnd="url(#arr)" />
+            <circle cx={20} cy={INFRA_Y} r={5} fill="#475569" />
+            <text x={20} y={INFRA_Y + 18} textAnchor="middle" fill="#94a3b8"
+              fontSize="9" fontFamily="ui-monospace, monospace">user</text>
+            <line x1={26} y1={INFRA_Y} x2={32} y2={INFRA_Y}
+              stroke="#475569" strokeWidth="1.25" markerEnd="url(#arr)" />
 
             {/* Infra nodes */}
             {INFRA.map(n => (
