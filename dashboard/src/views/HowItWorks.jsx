@@ -36,9 +36,13 @@ const NODES = [
   {
     id: 'confidence', n: 3, cx: 575, cy: TOP_Y, shape: 'rect',
     title: 'SLM call',
-    lines: ['model: flash-lite', 'confidence_score: 8/10', 'logprob_mean: −0.09'],
+    lines: [
+      'confidence_score: 8/10',
+      '(self-reported)',
+      { text: '(logprob planned)', small: true },
+    ],
     file: 'router/cascade_router.py', fn: 'CascadeAwareRouter.run_step()',
-    detail: 'Cheapest model passing the 0.70 floor is called via adapter.generate_structured(). Returns text + (for OpenAI / Gemini adapters) a logprob_mean. Self-reported confidence is parsed from a "confidence: N" line in the output.',
+    detail: 'The router\'s pick is called via adapter.generate_structured(). Confidence is parsed from a "confidence: N" line in the model output — self-reported only. Native logprob extraction is planned (it would replace the second confidence-probe call and roughly halve benchmark cost), but it is not yet wired through the adapters.',
   },
   {
     id: 'cost', n: 4, cx: 775, cy: TOP_Y, shape: 'diamond',
@@ -63,10 +67,10 @@ const NODES = [
   },
   {
     id: 'model', n: 7, cx: 1075, cy: TOP_Y, shape: 'rect',
-    title: 'gemini-2.5-flash-lite',
-    lines: ['$0.10 / $0.40 per MTok', 'generate_structured()'],
-    file: 'models/gemini_flash_lite_adapter.py', fn: 'GeminiFlashLite.generate_structured(prompt)',
-    detail: 'Live HTTPS call to the chosen provider\'s SDK. Records token counts, latency, raw output. The model shown is the typical pick in current data; the adapter abstracts the 8 supported models behind a common interface.',
+    title: 'selected model',
+    lines: [],
+    file: 'models/', fn: 'adapter.generate_structured(prompt)',
+    detail: 'Live HTTPS call to whichever provider SDK the router picked. Records token counts, latency, raw output. The model label cycles here to make the point that CACR is model-agnostic — actual per-request selection is the router\'s job (cheapest passing the 0.70 floor; escalated when cascade risk on the cheap pick exceeds the frontier premium).',
   },
   {
     id: 'result', n: 8, cx: 1295, cy: TOP_Y, shape: 'rect',
@@ -75,6 +79,29 @@ const NODES = [
     file: 'router/live_router.py', fn: 'route_and_run() → LiveRouteResponse',
     detail: 'A dataclass with response text, model_used, cost_estimate, latency_ms, cascaded, below_threshold, plus the full trace of any escalation. Serialised as JSON back to the caller.',
   },
+]
+
+// ── Step 7 model rotation ─────────────────────────────────────────────
+// Cycles the "selected model" node through CACR's 8 supported models so
+// the diagram doesn't read as promoting any one of them. The actual
+// per-request choice is the router's, not this cycle.
+const MODEL_ROTATION = [
+  { name: 'gemini-2.5-flash-lite', tier: 'SLM',      price: '$0.10 / $0.40 per MTok',
+    file: 'models/gemini_flash_lite_adapter.py', fn: 'GeminiFlashLite.generate_structured(prompt)' },
+  { name: 'claude-haiku-4-5',      tier: 'SLM',      price: '$1.00 / $5.00 per MTok',
+    file: 'models/anthropic_adapter.py',         fn: 'ClaudeHaiku.generate_structured(prompt)' },
+  { name: 'gpt-4o-mini',           tier: 'SLM',      price: '$0.15 / $0.60 per MTok',
+    file: 'models/openai_adapter.py',            fn: 'GPT4oMini.generate_structured(prompt)' },
+  { name: 'gemini-2.5-flash',      tier: 'SLM',      price: '$0.30 / $2.50 per MTok',
+    file: 'models/gemini_adapter.py',            fn: 'GeminiFlash.generate_structured(prompt)' },
+  { name: 'claude-opus-4-7',       tier: 'frontier', price: '$15.00 / $75.00 per MTok',
+    file: 'models/claude_opus_adapter.py',       fn: 'ClaudeOpus.generate_structured(prompt)' },
+  { name: 'gpt-5',                 tier: 'frontier', price: '$1.25 / $10.00 per MTok',
+    file: 'models/gpt5_adapter.py',              fn: 'GPT5.generate_structured(prompt)' },
+  { name: 'gemini-2.5-pro',        tier: 'frontier', price: '$1.25 / $10.00 per MTok',
+    file: 'models/gemini_pro_adapter.py',        fn: 'GeminiPro.generate_structured(prompt)' },
+  { name: 'o3',                    tier: 'frontier', price: '$2.00 / $8.00 per MTok',
+    file: 'models/o3_adapter.py',                fn: 'O3.generate_structured(prompt)' },
 ]
 
 // ── Infrastructure layer (visually secondary, dashed borders) ─────────
@@ -165,10 +192,17 @@ function RoutingNode({ node, selected, onClick }) {
         fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">
         {node.title}
       </text>
-      {node.lines.map((l, i) => (
-        <text key={i} x={cx} y={cy - 9 + i * 12} textAnchor="middle"
-          fill="#94a3b8" fontSize="10" fontFamily="ui-monospace, monospace">{l}</text>
-      ))}
+      {node.lines.map((l, i) => {
+        const isObj = l !== null && typeof l === 'object'
+        const text = isObj ? l.text : l
+        const small = isObj && l.small
+        return (
+          <text key={i} x={cx} y={cy - 9 + i * 12} textAnchor="middle"
+            fill={small ? '#64748b' : '#94a3b8'}
+            fontSize={small ? 8.5 : 10}
+            fontFamily="ui-monospace, monospace">{text}</text>
+        )
+      })}
       <text x={cx} y={cy + RECT_H / 2 - 8} textAnchor="middle" fill="#64748b"
         fontSize="9">step {node.n}</text>
     </g>
@@ -210,6 +244,7 @@ export default function HowItWorks() {
   const [particles, setParticles] = useState([])
   const [stats, setStats] = useState({ cheap: 0, frontier: 0, cascade: 0 })
   const [selected, setSelected] = useState({ kind: 'routing', id: 'cost' })
+  const [modelIdx, setModelIdx] = useState(0)
   const idRef = useRef(0)
 
   useEffect(() => {
@@ -225,13 +260,36 @@ export default function HowItWorks() {
     return () => clearInterval(iv)
   }, [speed])
 
+  // Cycle the "selected model" label every ~2.4s (paused with the rest of
+  // the animation). Drives the point that CACR is model-agnostic.
+  useEffect(() => {
+    if (speed === 0) return
+    const iv = setInterval(
+      () => setModelIdx(i => (i + 1) % MODEL_ROTATION.length),
+      2400 / speed,
+    )
+    return () => clearInterval(iv)
+  }, [speed])
+
   const onParticleEnd = useCallback((id, kind) => {
     setParticles(p => p.filter(x => x.id !== id))
     setStats(s => ({ ...s, [KINDS[kind].stat]: s[KINDS[kind].stat] + 1 }))
   }, [])
 
+  const currentModel = MODEL_ROTATION[modelIdx]
+  const renderNodes = NODES.map(n => n.id !== 'model' ? n : {
+    ...n,
+    lines: [
+      currentModel.name,
+      currentModel.price,
+      `${currentModel.tier} · chosen by task + risk`,
+    ],
+    file: currentModel.file,
+    fn: currentModel.fn,
+  })
+
   const selNode = selected.kind === 'routing'
-    ? NODES.find(n => n.id === selected.id)
+    ? renderNodes.find(n => n.id === selected.id)
     : INFRA.find(n => n.id === selected.id)
 
   return (
@@ -316,7 +374,7 @@ export default function HowItWorks() {
             <EdgeLabel x={1020} y={320} fill="#fbbf24">→ escalate</EdgeLabel>
 
             {/* Routing nodes */}
-            {NODES.map(n => (
+            {renderNodes.map(n => (
               <RoutingNode key={n.id} node={n}
                 selected={selected.kind === 'routing' && selected.id === n.id}
                 onClick={() => setSelected({ kind: 'routing', id: n.id })} />
