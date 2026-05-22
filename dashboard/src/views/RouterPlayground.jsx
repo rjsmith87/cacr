@@ -160,12 +160,13 @@ export default function CostOfBadRouting() {
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Cost of Bad Routing</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          What does it cost when you don't route intelligently? Static per-token pricing
-          hides the real bill: when a model fails, cascade retries compound the cost. A
-          cheap-and-unreliable model can end up more expensive than smart routing — and
-          a few dominated strategies are strictly worse than CACR's pick on every axis.
-          This view rolls per-call expected cost up to a monthly total at your volume so
-          you can see the price of never routing.
+          Static per-token pricing hides the real bill: when a model fails, cascade retries
+          compound the cost, so a model with a low sticker price can cost more end-to-end
+          than a pricier, more reliable one. This view rolls per-call expected cost up to a
+          monthly total at your chosen volume. Note: in the current pilot data, Gemini Flash
+          Lite is cost-optimal on every task that clears the accuracy floor, so CACR's
+          per-task pick reduces to "pick Flash Lite" wherever a model qualifies — this view
+          demonstrates the costing method, it does not yet prove a routing win.
         </p>
       </div>
 
@@ -196,9 +197,9 @@ export default function CostOfBadRouting() {
           <span>1M</span>
         </div>
         <p className="text-xs text-slate-500 mt-3 leading-relaxed">
-          Volume is split evenly across the {tasks.length} benchmark task types. Real workloads
-          are skewed; the absolute dollar amounts will rescale linearly but the strategy
-          ordering and the size of the spread are what matter.
+          Volume is split evenly across the {tasks.length} pilot-study task types (n=30 each).
+          Real workloads are skewed; the absolute dollar amounts will rescale linearly but the
+          strategy ordering and the size of the spread are what matter.
         </p>
       </div>
 
@@ -236,7 +237,8 @@ export default function CostOfBadRouting() {
           <p className="text-xs text-slate-600 mt-2 leading-relaxed">
             CACR scores <span className="font-mono">{fmtScore(cacr.meanScore)}</span> avg vs
             {' '}<span className="font-mono">{fmtScore(mostExpensiveNaive.meanScore)}</span> for
-            {' '}{mostExpensiveNaive.label} — almost the same quality at a fraction of the price.
+            {' '}{mostExpensiveNaive.label} on this pilot data — a close score at a fraction of
+            the cost, on this specific workload.
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
@@ -317,7 +319,7 @@ export default function CostOfBadRouting() {
                       )}
                       {isCacr && (
                         <span className="text-[10px] bg-teal-600 text-white rounded-full px-2 py-0.5 font-semibold uppercase tracking-wider">
-                          smart
+                          routed
                         </span>
                       )}
                       <span className={isCacr ? 'font-bold text-teal-900' : 'font-medium'}>{s.label}</span>
@@ -384,7 +386,7 @@ export default function CostOfBadRouting() {
         ].join('\n')}
         promptHint="You are explaining cascade-aware routing economics to a non-technical engineer. In plain English, describe what 'cost of bad routing' means: per-token sticker price is misleading because a model that fails forces retry costs that compound. Compare CACR's total to the cheapest-naive and most-expensive-naive totals — quote the actual dollar amounts and accuracy numbers. Call out any dominated strategies if present. Do not use marketing phrases like 'best of both worlds', 'smart trade-off', or 'good value' — describe what the numbers show and let the reader judge."
         warning={cacr.passingTasks < cacr.taskCount
-          ? `CACR routing still falls below the 0.70 accuracy floor on ${cacr.taskCount - cacr.passingTasks} of ${cacr.taskCount} task type(s) because no model in the benchmark passes the floor for those tasks. The dollar comparison here is an economic spread, not a quality endorsement.`
+          ? `CACR routing still falls below the 0.70 accuracy floor on ${cacr.taskCount - cacr.passingTasks} of ${cacr.taskCount} task type(s) because no model in the pilot study passes the floor for those tasks. The dollar comparison here is an economic spread, not a quality endorsement.`
           : undefined}
         refreshKey={`cobr|vol=${monthlyVolume}|cacr=${cacr.total.toFixed(2)}`}
       />

@@ -54,10 +54,12 @@ export default function CostModel() {
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Cost Calculator</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Cheap models that fail force expensive retries. This table shows the true expected cost of each
-          (task, model) pair — including cascade-failure pricing — so you pick the option that's actually cheapest
-          end-to-end. Cells marked <span className="font-semibold text-emerald-700">BEST</span> are the cost-optimal
-          choice for that task.
+          Cheap models that fail force expensive retries. This table shows the expected cost of each
+          (task, model) pair — including cascade-failure pricing — using pilot-study scores (n=30 per
+          task). Cells marked <span className="font-semibold text-emerald-700">BEST</span> are the
+          cheapest option for that task. Where every model falls below the 0.70 accuracy floor (e.g.
+          Code Summarization, where no model is reliable), BEST means cheapest, not good — the cell is
+          still flagged below threshold.
         </p>
       </div>
 
@@ -115,7 +117,7 @@ export default function CostModel() {
         </code>
         <p className="text-xs text-slate-500 mt-3">
           cascade_depth = 3 (pipeline length) · retry_cost = one Haiku call as fallback ·
-          P(success) = mean_score from benchmark · mean_tokens ≈ 230
+          P(success) = mean_score from the pilot study (n=30) · mean_tokens ≈ 230
         </p>
       </div>
 

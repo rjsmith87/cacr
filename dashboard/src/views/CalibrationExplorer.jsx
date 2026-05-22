@@ -90,12 +90,13 @@ export default function CalibrationExplorer() {
       <div className="mb-6">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-teal-700 font-semibold mb-2">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500" />
-          Self-reported confidence vs. actual accuracy
+          Pilot study · Self-reported confidence vs. actual accuracy
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Confidence Accuracy</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
           Models that say "9/10 confident" should be right 90% of the time. This chart shows which models are honest
-          about uncertainty — and which are dangerously overconfident. Points on the dashed line are perfectly calibrated;
+          about uncertainty — and which are overconfident — on this workload. Each point is one pilot-study trial
+          (n=30 per model per task type). Points on the dashed line are perfectly calibrated;
           points above are pessimistic, points below are overconfident.
         </p>
       </div>

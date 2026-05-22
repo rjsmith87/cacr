@@ -97,13 +97,14 @@ export default function CapabilityMatrix() {
       <div className="mb-6">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-teal-700 font-semibold mb-2">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-teal-500" />
-          8 models · 3 tasks · 30 trials each
+          Pilot study · 8 models · 3 task types · n=30 trials each
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Which Model Wins What</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Every model isn't great at every task. This heatmap shows where Haiku beats GPT-5, where Flash Lite is enough,
-          and which (model, task) combinations underperform — measured across the same 360 benchmark trials the router
-          uses to make its routing decisions. Hover any cell for the full numbers.
+          Every model isn't strong at every task. This heatmap shows how each model scored on each
+          task type — measured across 360 pilot-study trials (8 models × 3 task types × n=30) that
+          the router uses for its routing decisions. These are workload-specific results on code
+          tasks, not a general-purpose benchmark. Hover any cell for the full numbers.
         </p>
       </div>
 
@@ -205,9 +206,9 @@ function LoadingState() {
   return (
     <div className="flex items-center justify-center h-64">
       <div className="text-center max-w-sm px-6">
-        <div className="animate-pulse text-slate-700 text-sm font-medium">Loading the benchmark heatmap…</div>
+        <div className="animate-pulse text-slate-700 text-sm font-medium">Loading the pilot-study heatmap…</div>
         <div className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-          Pulling 360 trial results — 8 models × 3 tasks × 30 trials — and grading them on a 0-to-1 score.
+          Pulling 360 trial results — 8 models × 3 task types × n=30 — and grading them on a 0-to-1 score.
         </div>
       </div>
     </div>

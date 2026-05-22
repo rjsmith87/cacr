@@ -1,14 +1,12 @@
-import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom'
 import CapabilityMatrix from './views/CapabilityMatrix'
 import CalibrationExplorer from './views/CalibrationExplorer'
-import CascadeDemo from './views/CascadeDemo'
 import LiveRouter from './views/LiveRouter'
 import RouterPlayground from './views/RouterPlayground'
 import CostModel from './views/CostModel'
 
 const navItems = [
-  { to: '/', label: 'Live Demo', accent: true },
-  { to: '/live-router', label: 'Try the Router', accent: true },
+  { to: '/', label: 'Try the Router', accent: true },
   { to: '/capability', label: 'Which Model Wins What' },
   { to: '/calibration', label: 'Confidence Accuracy' },
   { to: '/router', label: 'Cost of Bad Routing' },
@@ -26,8 +24,8 @@ function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-center gap-2 text-center leading-snug">
             <span className="hidden sm:inline-flex h-1.5 w-1.5 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
             <span>
-              <span className="font-semibold text-white">CACR routes AI tasks to the cheapest model that can handle them</span>
-              <span className="hidden sm:inline text-slate-400"> — empirically validated across 4 models, 3 task types, 30 trials each.</span>
+              <span className="font-semibold text-white">CACR — a pilot study on routing code tasks to the cheapest capable model</span>
+              <span className="hidden sm:inline text-slate-400"> — 8 models, 3 task types, n=30 trials per task. Workload-specific results, not a general benchmark.</span>
             </span>
           </div>
         </div>
@@ -78,8 +76,9 @@ function App() {
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <Routes>
-            <Route path="/" element={<CascadeDemo />} />
-            <Route path="/live-router" element={<LiveRouter />} />
+            <Route path="/" element={<LiveRouter />} />
+            {/* Old Live Demo route — redirect any stale bookmarks to the router. */}
+            <Route path="/live-router" element={<Navigate to="/" replace />} />
             <Route path="/capability" element={<CapabilityMatrix />} />
             <Route path="/calibration" element={<CalibrationExplorer />} />
             <Route path="/router" element={<RouterPlayground />} />

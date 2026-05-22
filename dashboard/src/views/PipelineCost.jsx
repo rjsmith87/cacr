@@ -176,6 +176,10 @@ export default function PipelineCost() {
                   <span>End-to-end accuracy</span>
                   <span className="font-mono text-slate-500">{formatPct(strategy.accuracy)}</span>
                 </div>
+                <div className="flex justify-between">
+                  <span>Pipeline runs (n)</span>
+                  <span className="font-mono text-slate-500">{strategy.n ?? '—'}</span>
+                </div>
               </div>
             </div>
           )
@@ -185,14 +189,18 @@ export default function PipelineCost() {
       {/* Callout banner */}
       <div className="bg-gradient-to-br from-teal-50 via-white to-indigo-50 border border-teal-200 rounded-xl px-6 py-4 mb-8 shadow-sm">
         <p className="text-sm text-slate-700 leading-relaxed">
-          All three strategies achieve comparable accuracy on this pipeline.
+          On this 4-step security pipeline, the strategies land at comparable accuracy.
           The difference is cost — CACR and Flash Lite run at{' '}
           <span className="font-mono font-semibold text-teal-700">{formatCost(liteCost)}</span> per
           request vs{' '}
           <span className="font-mono font-semibold text-slate-900">{formatCost(haikuCost)}</span> for
           All Haiku.
           {costMultiple && (
-            <span className="font-semibold text-slate-900"> That's {costMultiple}x cheaper for the same result.</span>
+            <span className="font-semibold text-slate-900"> That's {costMultiple}x cheaper on this
+            specific workload</span>
+          )}
+          {costMultiple && (
+            <span> — a workload-specific result, not a general claim that Flash Lite matches Haiku.</span>
           )}
         </p>
       </div>
@@ -252,7 +260,7 @@ export default function PipelineCost() {
         }
         warning={
           anyBelowThreshold
-            ? `All ${strategies.length} pipeline strategies score below ${PIPELINE_MIN_ACCEPTABLE_ACCURACY.toFixed(2)} end-to-end accuracy on this benchmark, with cascade fail rates between ${(Math.min(...strategies.map(s => s.cascade_failure_rate ?? 1)) * 100).toFixed(0)}% and ${(Math.max(...strategies.map(s => s.cascade_failure_rate ?? 0)) * 100).toFixed(0)}%. The cheapest option here is the least-expensive way to be wrong — cost savings on a failing pipeline is saving money to be wrong cheaply. Recommend escalating to a frontier-tier pipeline (Opus 4.7, GPT-5, o3) or reformulating the task to one where current models perform reliably.`
+            ? `All ${strategies.length} pipeline strategies score below ${PIPELINE_MIN_ACCEPTABLE_ACCURACY.toFixed(2)} end-to-end accuracy on this pilot study, with cascade fail rates between ${(Math.min(...strategies.map(s => s.cascade_failure_rate ?? 1)) * 100).toFixed(0)}% and ${(Math.max(...strategies.map(s => s.cascade_failure_rate ?? 0)) * 100).toFixed(0)}%. The cheapest option here is the least-expensive way to be wrong — cost savings on a failing pipeline is saving money to be wrong cheaply. Recommend escalating to a frontier-tier pipeline (Opus 4.7, GPT-5, o3) or reformulating the task to one where current models perform reliably.`
             : null
         }
         refreshKey={`${anyBelowThreshold ? 'below' : 'ok'}|${strategies.length}`}

@@ -169,7 +169,7 @@ function LoadingState() {
       <div className="text-center max-w-sm px-6">
         <div className="animate-pulse text-slate-700 text-sm font-medium">Loading efficiency ratios…</div>
         <div className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-          Dividing each model's mean score by its expected cost on each task to surface the per-dollar winner.
+          Dividing each model's mean pilot-study score (n=30) by its expected cost on each task to show which model returns the most score per dollar.
         </div>
       </div>
     </div>
@@ -190,7 +190,7 @@ function EmptyState() {
   return (
     <div className="flex items-center justify-center h-64">
       <div className="bg-white border border-slate-200 rounded-lg px-6 py-4 text-slate-600 text-sm shadow-sm">
-        No cost matrix data available. Run benchmarks first.
+        No cost matrix data available. Run the pilot study first.
       </div>
     </div>
   )
