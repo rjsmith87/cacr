@@ -6,3 +6,6 @@ __pycache__/
 node_modules/
 dashboard/dist/
 cacr-bq-writer-key.json
+
+# importer staging output (regenerable, not committed)
+scripts/staging/
