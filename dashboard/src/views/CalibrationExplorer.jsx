@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   ScatterChart, Scatter, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, Legend, ZAxis,
+  Tooltip, ResponsiveContainer, Legend, ZAxis, ReferenceArea,
 } from 'recharts'
 import ELI5Panel from '../components/ELI5Panel'
 import { modelColor, modelShape, shortLabel } from '../lib/modelLabels'
@@ -27,7 +27,6 @@ function CustomTooltip({ active, payload }) {
 }
 
 function CalibrationELI5({ points }) {
-  // Summarize per model for the prompt
   const byModel = {}
   for (const p of points) {
     const m = p.model || 'unknown'
@@ -60,17 +59,30 @@ export default function CalibrationExplorer() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.json()
       })
-      .then(d => { setData(d); setLoading(false) })
+      .then(d => {
+        const raw = Array.isArray(d) ? d : d?.points || []
+        // Confidence is an integer 1-10, so points stack into vertical
+        // walls at 9 and 10. Add a small fixed jitter (±0.2) once, at
+        // load, so overlapping points are distinguishable. The real
+        // confidence is kept on `confidence_score` for the tooltip.
+        // (The /api/calibration feed has no per-point timestamp, so the
+        // requested 30-day filter isn't possible — jitter is the fallback.)
+        const jittered = raw.map(p => {
+          const c = p.confidence_score ?? 0
+          const cj = Math.max(0, Math.min(10, c + (Math.random() - 0.5) * 0.4))
+          return { ...p, cj }
+        })
+        setData(jittered)
+        setLoading(false)
+      })
       .catch(err => { setError(err.message); setLoading(false) })
   }, [])
 
   if (loading) return <LoadingState />
   if (error) return <ErrorState message={error} />
 
-  const points = Array.isArray(data) ? data : data?.points || []
-  if (points.length === 0) {
-    return <EmptyState />
-  }
+  const points = Array.isArray(data) ? data : []
+  if (points.length === 0) return <EmptyState />
 
   const byModel = {}
   for (const p of points) {
@@ -80,10 +92,7 @@ export default function CalibrationExplorer() {
   }
   const modelNames = Object.keys(byModel)
 
-  const refLineData = Array.from({ length: 11 }, (_, i) => ({
-    confidence_score: i,
-    score: i / 10,
-  }))
+  const refLineData = Array.from({ length: 11 }, (_, i) => ({ cj: i, score: i / 10 }))
 
   return (
     <div>
@@ -94,19 +103,7 @@ export default function CalibrationExplorer() {
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Confidence Accuracy</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Models that say "9/10 confident" should be right 90% of the time. This chart shows which models are honest
-          about uncertainty — and which are overconfident — on this workload. Each point is one pilot-study trial
-          (n=30 per model per task type). Points on the dashed line are perfectly calibrated;
-          points above are pessimistic, points below are overconfident. The bottom-right is where
-          you catch the liars — high confidence on a low-scoring answer is a confidently wrong
-          call, the silent failure routing can't catch. The
-          <span className="font-medium text-slate-700"> Cost of Being Wrong</span> tab counts
-          those per model.
-        </p>
-        <p className="text-slate-500 text-sm mt-3 max-w-3xl leading-relaxed">
-          The confidence axis is each model's own self-reported 1–10 score — an uncalibrated
-          signal, and an unreliable one. Logprob-based confidence extraction is the next
-          milestone; until then, treat these self-reported positions as directional.
+          Bottom-right = confidently wrong. That's the failure mode that poisons pipelines.
         </p>
       </div>
 
@@ -115,7 +112,7 @@ export default function CalibrationExplorer() {
           <ScatterChart margin={{ top: 20, right: 30, bottom: 20, left: 20 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis
-              type="number" dataKey="confidence_score" name="Confidence"
+              type="number" dataKey="cj" name="Confidence"
               domain={[0, 10]}
               tick={{ fill: '#475569', fontSize: 12 }}
               stroke="#CBD5E1"
@@ -128,9 +125,19 @@ export default function CalibrationExplorer() {
               stroke="#CBD5E1"
               label={{ value: 'Actual Score (0-1)', angle: -90, position: 'insideLeft', offset: 10, fill: '#64748B', fontSize: 13 }}
             />
-            <ZAxis range={[40, 40]} />
+            <ZAxis range={[28, 28]} />
             <Tooltip content={<CustomTooltip />} cursor={{ strokeDasharray: '3 3', stroke: '#94A3B8' }} />
             <Legend wrapperStyle={{ color: '#334155', paddingTop: '16px' }} />
+
+            {/* Danger zone: high confidence (>=8) on a wrong answer (<0.5)
+                — the silent failures. Drawn before the points so it sits
+                behind them. */}
+            <ReferenceArea
+              x1={8} x2={10} y1={0} y2={0.5}
+              fill="#ef4444" fillOpacity={0.09}
+              stroke="#ef4444" strokeOpacity={0.25}
+              label={{ value: 'Danger zone', position: 'insideTopRight', fill: '#b91c1c', fontSize: 12, fontWeight: 700 }}
+            />
 
             <Scatter
               name="Perfect Calibration" data={refLineData}
@@ -141,7 +148,7 @@ export default function CalibrationExplorer() {
             {modelNames.map((model, i) => (
               <Scatter
                 key={model} name={shortLabel(model)} data={byModel[model]}
-                fill={modelColor(model, i)} fillOpacity={0.85}
+                fill={modelColor(model, i)} fillOpacity={0.7}
                 shape={modelShape(model)}
               />
             ))}
