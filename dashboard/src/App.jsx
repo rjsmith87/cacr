@@ -3,14 +3,14 @@ import CapabilityMatrix from './views/CapabilityMatrix'
 import CalibrationExplorer from './views/CalibrationExplorer'
 import LiveRouter from './views/LiveRouter'
 import RouterPlayground from './views/RouterPlayground'
-import CostModel from './views/CostModel'
+import HowItWorks from './views/HowItWorks'
 
 const navItems = [
   { to: '/', label: 'Try the Router', accent: true },
   { to: '/capability', label: 'Which Model Wins What' },
   { to: '/calibration', label: 'Confidence Accuracy' },
   { to: '/router', label: 'Cost of Being Wrong' },
-  { to: '/cost-model', label: 'Cost Calculator' },
+  { to: '/how-it-works', label: 'How It Works' },
 ]
 
 function App() {
@@ -82,7 +82,7 @@ function App() {
             <Route path="/capability" element={<CapabilityMatrix />} />
             <Route path="/calibration" element={<CalibrationExplorer />} />
             <Route path="/router" element={<RouterPlayground />} />
-            <Route path="/cost-model" element={<CostModel />} />
+            <Route path="/how-it-works" element={<HowItWorks />} />
           </Routes>
         </main>
 
