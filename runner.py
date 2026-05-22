@@ -33,6 +33,7 @@ from tasks.base import Task
 from tasks.code_review import CodeReview
 from tasks.code_summarization import CodeSummarization
 from tasks.security_vuln import SecurityVuln
+from tasks.text_to_sql import TextToSQL
 
 
 def _load_dotenv(path: str) -> None:
@@ -222,7 +223,7 @@ def run(tasks: Iterable[Task], models: Iterable[Model]) -> list[dict[str, Any]]:
 def main() -> int:
     _load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
-    tasks: list[Task] = [CodeReview(), SecurityVuln(), CodeSummarization()]
+    tasks: list[Task] = [CodeReview(), SecurityVuln(), CodeSummarization(), TextToSQL()]
 
     models: list[Model] = []
     for cls in [
