@@ -98,7 +98,7 @@ export default function CapabilityMatrix() {
         </div>
         <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Which Model Wins What</h2>
         <p className="text-slate-600 mt-2 max-w-3xl leading-relaxed">
-          Every model isn't strong at every task. Click a task type and watch the ranking change.
+          Replaying the benchmark trial by trial — watch each model's rolling accuracy stabilize as the sample grows.
         </p>
       </div>
 

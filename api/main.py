@@ -1,11 +1,12 @@
 """CACR — Flask backend.
 
-Endpoints (13):
+Endpoints (14):
   GET  /                          — service index listing all endpoints
   GET  /health                    — Render health check
   GET  /api/health                — status, model count, task count, total calls
   GET  /api/capability-matrix     — models x tasks x scores heatmap data
   GET  /api/calibration           — confidence vs accuracy scatter data per model
+  GET  /api/results/replay        — every per-call trial in trial-index order
   GET  /api/pipeline-cost         — pipeline strategy comparison
   GET  /api/cost-matrix           — cost_matrix.csv as JSON
   POST /api/route                 — return routing decision (no model call)
@@ -208,6 +209,7 @@ def index():
             "/api/health",
             "/api/capability-matrix",
             "/api/calibration",
+            "/api/results/replay",
             "/api/pipeline-cost",
             "/api/cost-matrix",
             "/api/route",
@@ -316,6 +318,40 @@ def calibration():
               ON c.task = l.task AND c.model = l.model AND c.run_ts = l.latest_ts
             WHERE c.confidence_score IS NOT NULL
             ORDER BY c.model, c.task
+        """).result())
+        return jsonify([dict(r) for r in rows])
+    except Exception as exc:
+        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+
+
+# ── GET /api/results/replay ────────────────────────────────────────
+
+@app.route("/api/results/replay")
+@cache.cached(timeout=300)
+def results_replay():
+    """Every per-call benchmark trial, ordered by trial index so the
+    dashboard can replay the run trial-by-trial and show each model's
+    rolling accuracy converge as the sample grows.
+
+    NOTE: benchmark_calls has no per-call wall-clock timestamp — only
+    run_ts (per run) and example_idx (the 0-based trial index within a
+    run). Ordering is therefore by example_idx (trial round), not true
+    chronology. Uses the same latest-run-per-(model,task) selection as
+    /api/calibration so the replay's final state matches the matrix."""
+    try:
+        client = _bq_client()
+        rows = list(client.query("""
+            WITH latest_run_per_pair AS (
+                SELECT task, model, MAX(run_ts) AS latest_ts
+                FROM `cacr_results.benchmark_calls`
+                GROUP BY task, model
+            )
+            SELECT c.model, c.task, c.example_idx, c.score, c.confidence_score
+            FROM `cacr_results.benchmark_calls` c
+            JOIN latest_run_per_pair l
+              ON c.task = l.task AND c.model = l.model AND c.run_ts = l.latest_ts
+            WHERE c.score IS NOT NULL AND c.example_idx IS NOT NULL
+            ORDER BY c.example_idx, c.model, c.task
         """).result())
         return jsonify([dict(r) for r in rows])
     except Exception as exc:
