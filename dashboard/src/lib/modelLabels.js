@@ -73,3 +73,21 @@ const MODEL_SHAPES = {
 export function modelShape(model) {
   return MODEL_SHAPES[model] || 'circle'
 }
+
+// Published API list prices, USD per million tokens (input / output).
+// Static reference data — provider list pricing, not a measurement —
+// matching the cost matrix documented in CLAUDE.md.
+export const MODEL_PRICING = {
+  'gemini-2.5-flash-lite': { in: 0.10, out: 0.40 },
+  'gpt-4o-mini':           { in: 0.15, out: 0.60 },
+  'gemini-2.5-flash':      { in: 0.30, out: 2.50 },
+  'claude-haiku-4-5':      { in: 1.00, out: 5.00 },
+  'gpt-5':                 { in: 1.25, out: 10.00 },
+  'gemini-2.5-pro':        { in: 1.25, out: 10.00 },
+  'o3':                    { in: 2.00, out: 8.00 },
+  'claude-opus-4-7':       { in: 15.00, out: 75.00 },
+}
+
+export function modelPricing(model) {
+  return MODEL_PRICING[model] || null
+}
