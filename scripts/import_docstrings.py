@@ -1,111 +1,89 @@
-"""Real-data importer for the CodeSummarization task battery.
+"""Real-data importer for the CodeSummarization task battery — v2.
 
-DATA SOURCE
-    Real Python functions and their human-written docstrings, parsed from a
-    real Python codebase with the stdlib `ast` module. The function body is
-    the task input; the first paragraph of the function's existing docstring
-    is the gold reference summary. Nothing here is model-generated — the
-    summaries were written by the library's actual authors.
+DATA SOURCE — chosen to dodge training-data contamination
+    Real Python functions and their human-written docstrings, harvested
+    from GitHub repositories CREATED AFTER 2025-01-01 with a modest star
+    count (default 50-500). The point: code written after most models'
+    training windows is less likely to be memorized, so the task measures
+    summarization rather than recall. The function body is the input; the
+    first paragraph of its real docstring is the gold reference summary.
 
-    Default source: the Python standard library on this machine
-    (`sysconfig` stdlib path). Override with --repo PATH to point at any
-    checked-out repository.
+    v1 harvested the Python stdlib — definitely in every model's training
+    data — which would inflate scores. This version replaces that source.
 
 GOLD LABEL
     `reference` = the first paragraph of the function's real docstring,
-    whitespace-collapsed. The task's ROUGE-L evaluator scores model output
-    against this string.
+    whitespace-collapsed. ROUGE-L scores model output against it.
 
-DIFFICULTY
-    Heuristic by function length: easy <= 6 body lines, medium <= 15, hard
-    > 15. This is transparent and crude — adjust by hand in the staging file.
-
-LIMITATIONS — READ BEFORE USING THE OUTPUT
-    * The Python standard library is almost certainly in every benchmarked
-      model's training data, so testing on it measures memorization as much
-      as summarization, and would likely inflate scores. For a cleaner test
-      point --repo at a newer or more obscure repository.
-    * Docstring quality varies. The script filters obvious noise (doctests,
-      over-long or trivial docstrings) but a human should still skim output.
-    * The 23/24/23 easy/medium/hard target is approximate — real code won't
-      hit it exactly. The script tiers every candidate and selects toward
-      the target; rebalance by hand if needed.
+LIMITATIONS — REVIEW NOTES
+    * "Created after 2025-01-01" REDUCES but does not eliminate
+      contamination — a new repo can still contain copied older code, and
+      recent models may have 2025 data. Each entry records its repo's
+      creation date (`repo_created_date`) so recency is auditable.
+    * Docstring quality in small repos is variable; the script filters
+      doctests, stubs, and over-/under-long docstrings, but skim the output.
+    * The 23/24/23 easy/medium/hard target is approximate.
 
 OUTPUT
-    scripts/staging/code_summarization_candidates.py — comment-annotated
-    dicts in the exact tasks/code_summarization.py EXAMPLES format. Review,
-    then paste the approved entries into the task file.
+    scripts/staging/code_summarization_candidates.py — each entry carries
+    its repo, function, and repo_created_date in a provenance comment.
 
 USAGE
-    python scripts/import_docstrings.py [--repo PATH] [--seed N]
+    GITHUB_TOKEN=ghp_xxx python scripts/import_docstrings.py [--min-stars N]
 """
 
 import argparse
 import ast
+import base64
 import os
 import random
-import sysconfig
+import sys
+import urllib.parse
 from datetime import date
 
-# Target counts per difficulty tier (sums to 70).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _importer_common import GHError, gh_get, tier, write_staging  # noqa: E402
+
 TARGET = {"easy": 23, "medium": 24, "hard": 23}
-
+TARGET_TOTAL = sum(TARGET.values())
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_STAGING = os.path.join(_HERE, "staging")
 
 
-def _first_paragraph(docstring: str) -> str:
-    """First paragraph of a docstring, whitespace-collapsed — the natural
-    one-line summary the original author wrote."""
-    para = docstring.strip().split("\n\n")[0]
-    return " ".join(para.split())
+def _first_paragraph(docstring):
+    return " ".join(docstring.strip().split("\n\n")[0].split())
 
 
-def _tier(body_lines: int) -> str:
-    if body_lines <= 6:
-        return "easy"
-    if body_lines <= 15:
-        return "medium"
-    return "hard"
-
-
-def _harvest_file(path: str) -> list[dict]:
-    """Extract (code, reference, complexity) candidates from one .py file."""
+def _harvest_source(src, repo, created, path):
+    """Extract (complexity, code, reference) candidates from one file's text."""
     try:
-        with open(path, encoding="utf-8") as f:
-            src = f.read()
         tree = ast.parse(src)
-    except (SyntaxError, UnicodeDecodeError, OSError):
+    except (SyntaxError, ValueError):
         return []
-
     out = []
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if node.name.startswith("_"):
-            continue  # skip private + dunder functions
+            continue
         doc = ast.get_docstring(node, clean=True)
         if not doc:
             continue
         ref = _first_paragraph(doc)
-        # Filter: a fair one-sentence-ish summary, not a stub, not an essay.
-        if not (25 <= len(ref) <= 250):
+        if not (25 <= len(ref) <= 250) or ">>>" in doc:
             continue
-        if ">>>" in doc:
-            continue  # doctest noise
         code = ast.get_source_segment(src, node)
         if not code or "'''" in code or len(code) > 1500:
             continue
         body_lines = (node.end_lineno or node.lineno) - node.lineno
         if not (2 <= body_lines <= 60):
             continue
-        # Skip abstract stubs (raise NotImplementedError / pass / ...): the
-        # docstring describes intended behaviour the code doesn't implement.
+        # Skip abstract stubs (raise/pass/...) — docstring describes intent
+        # the code doesn't implement.
         real_body = node.body
         if (real_body and isinstance(real_body[0], ast.Expr)
                 and isinstance(real_body[0].value, ast.Constant)
                 and isinstance(real_body[0].value.value, str)):
-            real_body = real_body[1:]  # drop the docstring statement
+            real_body = real_body[1:]
         if len(real_body) <= 1:
             only = real_body[0] if real_body else None
             if only is None or isinstance(only, (ast.Raise, ast.Pass)):
@@ -113,34 +91,78 @@ def _harvest_file(path: str) -> list[dict]:
             if isinstance(only, ast.Expr) and isinstance(only.value, ast.Constant):
                 continue
         out.append({
-            "complexity": _tier(body_lines),
+            "comments": [
+                f"code_summarization | {repo}:{path}:{node.name}",
+                f"repo_created_date: {created} | real docstring, "
+                f"{tier(body_lines)}",
+            ],
+            "complexity": tier(body_lines),
             "code": code if code.endswith("\n") else code + "\n",
             "reference": ref,
-            "_source": f"{os.path.basename(path)}:{node.name}",
         })
     return out
 
 
-def main() -> int:
+def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--repo", default=sysconfig.get_paths()["stdlib"],
-                    help="path to a checked-out Python repo (default: stdlib)")
+    ap.add_argument("--min-stars", type=int, default=50)
+    ap.add_argument("--max-stars", type=int, default=500)
+    ap.add_argument("--max-repos", type=int, default=40)
+    ap.add_argument("--files-per-repo", type=int, default=8)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
-    if not os.path.isdir(args.repo):
-        print(f"ERROR: --repo path not found: {args.repo}")
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        print("WARNING: no GITHUB_TOKEN — GitHub search/API will rate-limit.")
+
+    query = (f"language:python created:>2025-01-01 "
+             f"stars:{args.min_stars}..{args.max_stars}")
+    try:
+        search = gh_get(
+            f"/search/repositories?q={urllib.parse.quote(query)}"
+            f"&sort=updated&order=desc&per_page={args.max_repos}", token)
+    except GHError as exc:
+        print(f"ERROR: repo search failed ({exc})")
         return 1
+    repos = search.get("items", [])
+    print(f"Repo search matched {search.get('total_count', '?')} repos; "
+          f"scanning {len(repos)}.")
 
     candidates = []
-    for root, _dirs, files in os.walk(args.repo):
-        if "test" in root.lower() or "site-packages" in root:
+    for repo in repos:
+        if len(candidates) >= TARGET_TOTAL * 2:
+            break
+        full = repo.get("full_name")
+        created = (repo.get("created_at") or "")[:10]
+        branch = repo.get("default_branch", "main")
+        try:
+            tree = gh_get(f"/repos/{full}/git/trees/{branch}?recursive=1", token)
+        except GHError:
             continue
-        for fn in files:
-            if fn.endswith(".py"):
-                candidates.extend(_harvest_file(os.path.join(root, fn)))
+        py_files = [
+            t for t in tree.get("tree", [])
+            if t.get("type") == "blob"
+            and (t.get("path") or "").endswith(".py")
+            and "test" not in (t.get("path") or "").lower()
+            and 200 < (t.get("size") or 0) < 20000
+        ]
+        got = 0
+        for t in py_files:
+            if got >= args.files_per_repo:
+                break
+            try:
+                blob = gh_get(f"/repos/{full}/git/blobs/{t['sha']}", token)
+                src = base64.b64decode(blob["content"]).decode("utf-8", "replace")
+            except (GHError, KeyError, ValueError):
+                continue
+            found = _harvest_source(src, full, created, t["path"])
+            candidates.extend(found)
+            if found:
+                got += 1
+        print(f"  {full} (created {created}): {len(candidates)} total")
 
-    # De-dup by reference text, then select toward the per-tier target.
+    # De-dup by reference, then select toward the per-tier target.
     seen, uniq = set(), []
     for c in candidates:
         if c["reference"] in seen:
@@ -150,37 +172,32 @@ def main() -> int:
 
     rng = random.Random(args.seed)
     selected = []
-    for tier, want in TARGET.items():
-        pool = [c for c in uniq if c["complexity"] == tier]
+    for t, want in TARGET.items():
+        pool = [c for c in uniq if c["complexity"] == t]
         rng.shuffle(pool)
         selected.extend(pool[:want])
         if len(pool) < want:
-            print(f"WARNING: only {len(pool)} '{tier}' candidates, wanted {want}")
+            print(f"  WARNING: only {len(pool)} '{t}' candidates (wanted {want})")
 
-    os.makedirs(_STAGING, exist_ok=True)
-    out_path = os.path.join(_STAGING, "code_summarization_candidates.py")
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write(f"# Auto-generated CodeSummarization candidates — REVIEW "
-                f"BEFORE MERGING into tasks/code_summarization.py\n")
-        f.write(f"# Source: real docstrings from {args.repo}\n")
-        f.write(f"# Generated: {date.today().isoformat()} by "
-                f"scripts/import_docstrings.py\n")
-        f.write(f"# Selected {len(selected)} of {len(uniq)} unique candidates.\n")
-        f.write("# --- expanded battery (examples 31-100) ---\n\n")
-        for c in selected:
-            f.write(f"    # code_summarization | {c['_source']} | "
-                    f"real docstring, {c['complexity']}\n")
-            f.write("    {\n")
-            f.write(f"        \"complexity\": \"{c['complexity']}\",\n")
-            f.write("        \"code\": '''\\\n")
-            f.write(c["code"])
-            f.write("''',\n")
-            f.write(f"        \"reference\": {c['reference']!r},\n")
-            f.write("    },\n\n")
+    out = os.path.join(_HERE, "staging", "code_summarization_candidates.py")
+    write_staging(out, [
+        "Auto-generated CodeSummarization candidates — REVIEW BEFORE "
+        "MERGING into tasks/code_summarization.py",
+        "Source: real functions + real docstrings from GitHub repos "
+        "created after 2025-01-01.",
+        "Reduces training-data contamination vs the stdlib — see "
+        "repo_created_date per entry.",
+        f"Generated: {date.today().isoformat()} by "
+        f"scripts/import_docstrings.py v2 — {len(selected)} of {len(uniq)} "
+        f"unique candidates.",
+    ], selected)
 
     by_tier = {t: sum(1 for c in selected if c["complexity"] == t) for t in TARGET}
-    print(f"Wrote {len(selected)} candidates to {out_path}")
-    print(f"Distribution: {by_tier}")
+    print(f"\nWrote {len(selected)} candidates to {out}")
+    print(f"  By tier: {by_tier}")
+    if len(selected) < 70:
+        print("  NOTE: under 70 — widen --min-stars/--max-stars or "
+              "--max-repos, then re-run.")
     return 0
 
 
