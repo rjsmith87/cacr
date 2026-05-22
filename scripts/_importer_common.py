@@ -134,27 +134,34 @@ def prefix_function_from_commit(owner, repo, sha, token, max_changes=80):
     return None
 
 
-def write_staging(out_path, header_lines, entries):
-    """Write candidates as a .py snippet in the exact EXAMPLES dict format.
+def format_entry(e):
+    """One EXAMPLES dict (with provenance comments) as a text block.
 
-    Each entry: {comments: [str], complexity, code, and label OR reference}.
+    `e`: {comments: [str], complexity, code, and label OR reference}.
     """
+    out = []
+    for c in e.get("comments", []):
+        out.append(f"    # {c}\n")
+    out.append("    {\n")
+    out.append(f"        \"complexity\": \"{e['complexity']}\",\n")
+    out.append("        \"code\": '''\\\n")
+    code = e["code"]
+    out.append(code if code.endswith("\n") else code + "\n")
+    out.append("''',\n")
+    if "label" in e:
+        out.append(f"        \"label\": \"{e['label']}\",\n")
+    else:
+        out.append(f"        \"reference\": {e['reference']!r},\n")
+    out.append("    },\n\n")
+    return "".join(out)
+
+
+def write_staging(out_path, header_lines, entries):
+    """Write candidates as a .py snippet in the exact EXAMPLES dict format."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         for line in header_lines:
             f.write(f"# {line}\n")
         f.write("# --- expanded battery (examples 31-100) ---\n\n")
         for e in entries:
-            for c in e.get("comments", []):
-                f.write(f"    # {c}\n")
-            f.write("    {\n")
-            f.write(f"        \"complexity\": \"{e['complexity']}\",\n")
-            f.write("        \"code\": '''\\\n")
-            code = e["code"]
-            f.write(code if code.endswith("\n") else code + "\n")
-            f.write("''',\n")
-            if "label" in e:
-                f.write(f"        \"label\": \"{e['label']}\",\n")
-            else:
-                f.write(f"        \"reference\": {e['reference']!r},\n")
-            f.write("    },\n\n")
+            f.write(format_entry(e))
