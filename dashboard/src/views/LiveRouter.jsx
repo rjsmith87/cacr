@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { shortLabel, modelColor } from '../lib/modelLabels'
-import PipelineCost from './PipelineCost'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -177,46 +176,6 @@ export default function LiveRouter() {
           Most LLM routers pick the cheapest model that passes. CACR picks the cheapest
           model to be <em>wrong</em> about — because in a multi-step pipeline, a confident
           mistake at step 1 compounds through every step downstream.
-        </p>
-        <p className="text-slate-500 text-sm mt-3 max-w-3xl leading-relaxed">
-          Below, send a real task to the live API and watch the router choose a model,
-          call it, and decide whether to escalate. Each run is a single live call (n=1) —
-          separate from the aggregated pilot-study data on the other tabs. The{' '}
-          <span className="font-medium text-slate-600">Cost of Being Wrong</span> tab
-          works the thesis through in full.
-        </p>
-      </div>
-
-      {/* How it works — moved here when the canned Live Demo tab was
-          removed; the interactive run below makes a scripted demo redundant,
-          so this is just the conceptual explanation. */}
-      <div className="mb-6 bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-3">
-          How cascade routing works
-        </h3>
-        <ol className="space-y-2 text-sm text-slate-600 leading-relaxed list-decimal list-inside">
-          <li>
-            <span className="font-medium text-slate-800">Route.</span> CACR infers the task's
-            complexity and picks the cheapest model whose pilot-study score clears the 0.70
-            accuracy floor for that task type.
-          </li>
-          <li>
-            <span className="font-medium text-slate-800">Run.</span> It calls that model once
-            and reads the model's self-reported confidence (1–10).
-          </li>
-          <li>
-            <span className="font-medium text-slate-800">Escalate.</span> If confidence is below
-            your threshold, CACR escalates once to the next-cheapest qualifying model. It never
-            escalates more than once.
-          </li>
-        </ol>
-        <p className="text-xs text-slate-500 mt-3 leading-relaxed">
-          Honest caveat: in the current pilot data (8 models, 3 task types, n=30 each), Gemini
-          Flash Lite is cost-optimal on every task that clears the accuracy floor. So today the
-          router almost always lands on Flash Lite. This tab demonstrates the routing
-          <em> method</em>; it does not yet prove that routing beats simply always calling Flash
-          Lite. Showing a routing win would need a larger model set or harder tasks where no
-          single model dominates.
         </p>
       </div>
 
@@ -561,36 +520,6 @@ export default function LiveRouter() {
         )}
       </div>
 
-      {/* Full pipeline comparison — re-homed here from the removed Live
-          Demo tab so the multi-step strategy results stay reachable.
-          Collapsed by default; the interactive run above stays the focus. */}
-      <details className="mt-12 pt-8 border-t border-slate-200 group">
-        <summary className="cursor-pointer list-none flex items-center justify-between gap-4 select-none">
-          <div>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-indigo-600 font-semibold mb-1">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500" />
-              Pilot study · 4-step pipeline comparison
-            </div>
-            <div className="text-xl font-bold text-slate-900 tracking-tight group-hover:text-teal-700 transition-colors">
-              Full Pipeline Results
-            </div>
-            <div className="text-sm text-slate-600 mt-1 max-w-2xl leading-relaxed">
-              The same 4-step security pipeline run under four routing strategies, head-to-head.
-              A single routing decision is one call; this shows how those decisions add up across
-              a multi-step pipeline. Workload-specific results, not a general benchmark.
-            </div>
-          </div>
-          <span
-            aria-hidden="true"
-            className="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 text-slate-500 group-hover:border-teal-500 group-hover:text-teal-700 group-open:rotate-180 transition-all"
-          >
-            ▾
-          </span>
-        </summary>
-        <div className="mt-6">
-          <PipelineCost />
-        </div>
-      </details>
     </div>
   )
 }
