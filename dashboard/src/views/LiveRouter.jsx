@@ -1,7 +1,32 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { shortLabel, modelColor } from '../lib/modelLabels'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+// sessionStorage key for the landing auto-run cache. Bumped when the
+// auto-run inputs change so stale cached results don't stick around.
+const AUTORUN_CACHE_KEY = 'cacr_router_autorun_v1'
+
+// Count up from 0 → target over durationMs using rAF. Lands exactly on
+// target. Same feel as the stat counters on the How It Works tab —
+// short, deterministic, no easing tricks.
+function useCountUp(target, durationMs = 1500, start = true) {
+  const [value, setValue] = useState(start ? 0 : target)
+  useEffect(() => {
+    if (!start) { setValue(target); return }
+    let raf, t0 = null
+    const step = (ts) => {
+      if (t0 === null) t0 = ts
+      const p = Math.min(1, (ts - t0) / durationMs)
+      setValue(Math.floor(p * target))
+      if (p < 1) raf = requestAnimationFrame(step)
+      else setValue(target)
+    }
+    raf = requestAnimationFrame(step)
+    return () => raf && cancelAnimationFrame(raf)
+  }, [target, durationMs, start])
+  return value
+}
 
 const TASK_OPTIONS = [
   { value: 'CodeReview', label: 'Code Review' },
@@ -98,10 +123,65 @@ export default function LiveRouter() {
   const [runResult, setRunResult] = useState(null)
   const [runLoading, setRunLoading] = useState(false)
   const [runError, setRunError] = useState(null)
+  const [autoRanLanding, setAutoRanLanding] = useState(false)
 
   const [compareResult, setCompareResult] = useState(null)
   const [compareLoading, setCompareLoading] = useState(false)
   const [compareError, setCompareError] = useState(null)
+
+  // Animated counters in the hero stat. Tick from 0 to their targets
+  // over 1.5s when the page mounts.
+  const c8 = useCountUp(8)
+  const c4value = useCountUp(4)
+  const c4cost = useCountUp(4)
+
+  // Auto-run the CVE classification example on first mount so a visitor
+  // sees a real routing decision (model, cost, confidence, cascaded) before
+  // typing anything. sessionStorage caches the result so refreshes don't
+  // re-burn the call. Same pattern as the Cascade Demo SSRF default.
+  const autoRunFiredRef = useRef(false)
+  useEffect(() => {
+    if (autoRunFiredRef.current) return
+    autoRunFiredRef.current = true
+    const ex = EXAMPLES.find(e => e.label === 'CVE classification')
+    if (!ex) return
+    setTask(ex.task)
+    setTaskType(ex.task_type)
+
+    try {
+      const cached = sessionStorage.getItem(AUTORUN_CACHE_KEY)
+      if (cached) {
+        setRunResult(JSON.parse(cached))
+        setAutoRanLanding(true)
+        return
+      }
+    } catch { /* sessionStorage unavailable — fall through to live call */ }
+
+    setRunLoading(true)
+    fetch(`${API}/api/route/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        task: ex.task,
+        task_type: ex.task_type,
+        escalation_threshold: 7,
+      }),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+        return data
+      })
+      .then((data) => {
+        setRunResult(data)
+        try { sessionStorage.setItem(AUTORUN_CACHE_KEY, JSON.stringify(data)) } catch { /* ignore */ }
+      })
+      .catch((err) => setRunError(err.message))
+      .finally(() => {
+        setRunLoading(false)
+        setAutoRanLanding(true)
+      })
+  }, [])
 
   const loadExample = (ex) => {
     setTask(ex.task)
@@ -176,6 +256,21 @@ export default function LiveRouter() {
           Most LLM routers pick the cheapest model that passes. CACR picks the cheapest
           model to be <em>wrong</em> about — because in a multi-step pipeline, a confident
           mistake at step 1 compounds through every step downstream.
+        </p>
+      </div>
+
+      {/* Hero stat — animated counters frame the cascade thesis in a
+          single sentence above the examples and form. */}
+      <div className="mb-6 bg-white border border-slate-200 rounded-xl px-5 py-4 shadow-sm max-w-3xl">
+        <p className="text-base text-slate-700 leading-relaxed">
+          <span className="font-mono font-bold text-3xl text-slate-900 tabular-nums align-middle">{c8}</span>
+          <span className="ml-2">calls billed.</span>
+          <span className="ml-3 font-mono font-bold text-3xl text-emerald-700 tabular-nums align-middle">{c4value}</span>
+          <span className="ml-2">steps of value.</span>
+          <span className="block text-slate-600 mt-1">
+            One confident wrong answer at step 1 cost the other{' '}
+            <span className="font-mono font-bold text-2xl text-red-600 tabular-nums align-middle">{c4cost}</span>.
+          </span>
         </p>
       </div>
 
@@ -268,6 +363,14 @@ export default function LiveRouter() {
             calls. <span className="font-semibold">Compare all models</span> fans out to all
             eight; expect 30–60 s and a 60 s cooldown.
           </p>
+          {autoRanLanding && (
+            <div className="text-xs text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2 leading-relaxed">
+              The example to the right ran automatically on page load.{' '}
+              <span className="font-semibold">Try your own →</span>{' '}
+              edit the task above or pick a different example, then hit
+              Route &amp; run.
+            </div>
+          )}
         </div>
 
         {/* Live route result */}
