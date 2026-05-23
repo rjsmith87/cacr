@@ -257,7 +257,8 @@ def health():
             "SELECT COUNT(DISTINCT task) as n FROM `cacr_results.benchmark_summaries`"
         ).result())[0].n
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
     return jsonify({
         "status": "ok",
@@ -291,7 +292,8 @@ def capability_matrix():
         """).result())
         return jsonify([dict(r) for r in rows])
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 # ── GET /api/calibration ───────────────────────────────────────────
@@ -321,7 +323,8 @@ def calibration():
         """).result())
         return jsonify([dict(r) for r in rows])
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 # ── GET /api/results/replay ────────────────────────────────────────
@@ -355,7 +358,8 @@ def results_replay():
         """).result())
         return jsonify([dict(r) for r in rows])
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 # ── GET /api/pipeline-cost ─────────────────────────────────────────
@@ -379,7 +383,8 @@ def pipeline_cost():
         """).result())
         return jsonify([dict(r) for r in rows])
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 # ── GET /api/cost-matrix ───────────────────────────────────────────
@@ -557,7 +562,8 @@ def explain_calibration():
 
         return jsonify({"explanation": "".join(text_parts)})
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 # ── POST /api/explain — generic ELI5 endpoint ─────────────────────
@@ -763,7 +769,8 @@ def cascade_compare():
         )
         return jsonify(result)
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
     finally:
         # The cascade pipeline instantiates 6+ fresh adapter objects per
         # call, each holding an SDK client + an HTTP connection pool.
@@ -823,7 +830,8 @@ def route_run():
         )
         return jsonify(as_dict(result))
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
     finally:
         # Same OOM-defense pattern as /api/cascade-compare: each call
         # builds 1-2 fresh adapter instances with SDK clients; nudge
@@ -872,7 +880,8 @@ def route_compare():
         result = compare_all_models(task=task, task_type=task_type)
         return jsonify(result)
     except Exception as exc:  # noqa: BLE001
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
     finally:
         import gc
         gc.collect()
@@ -1074,7 +1083,8 @@ def explain():
                 text_parts.append(text)
         return jsonify({"explanation": "".join(text_parts)})
     except Exception as exc:
-        return jsonify({"error": f"{type(exc).__name__}: {exc}"}), 500
+        app.logger.exception("unhandled endpoint exception: %r", exc)
+        return jsonify({"error": "internal server error"}), 500
 
 
 if __name__ == "__main__":
