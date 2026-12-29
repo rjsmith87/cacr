@@ -1,12 +1,9 @@
+The live demo is retired. The code and results are kept here for reference.
+
 # CACR: Cascade-Aware Confidence Routing
 
 Finding the cheapest LLM that won't break an agentic pipeline. Empirical
 benchmarks of accuracy, cost, and dangerous rate.
-
-## Live
-
-- Dashboard: https://cacr-dashboard.onrender.com — all 8 benchmarked models (4 SLM-tier + 4 frontier) are reflected on the Capability Matrix, Calibration Explorer, Cascade Cost Model, and Model Efficiency tabs.
-- API health: https://cacr-api.onrender.com/health
 
 ## The problem
 
